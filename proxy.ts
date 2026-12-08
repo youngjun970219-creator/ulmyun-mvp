@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 // 로그인 없이 열 수 있는 주소 (slices.md S1 권한)
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/join"];
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/join", "/privacy"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some(

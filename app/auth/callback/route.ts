@@ -9,8 +9,8 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      // 집이 있는지 확인하는 일은 S2에서 더한다. 지금은 모두 /start로 보낸다.
-      return NextResponse.redirect(new URL("/start", request.url));
+      // 첫 화면(/)이 집이 있는지 보고, 없으면 /start로 보낸다 (S2).
+      return NextResponse.redirect(new URL("/", request.url));
     }
   }
 
