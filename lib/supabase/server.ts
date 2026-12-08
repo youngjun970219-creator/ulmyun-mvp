@@ -1,0 +1,40 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { createServerClient } from "@supabase/ssr";
+
+// 서버(페이지, 서버 동작, 라우트)에서 쓰는 Supabase 연결.
+// 로그인 정보는 쿠키에 들어 있고, 공개 키만 쓴다(비밀 키 없음).
+export async function createClient() {
+  const cookieStore = await cookies();
+
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) =>
+              cookieStore.set(name, value, options),
+            );
+          } catch {
+            // 페이지(서버 컴포넌트)에서는 쿠키를 쓸 수 없다.
+            // 로그인 유지(토큰 갱신)는 proxy.ts가 맡으므로 여기서는 무시한다.
+          }
+        },
+      },
+    },
+  );
+}
+
+// 지금 로그인한 사람. 없으면 null.
+export async function getCurrentUser() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+}
