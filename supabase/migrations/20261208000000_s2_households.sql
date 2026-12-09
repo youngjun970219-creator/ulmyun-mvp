@@ -71,6 +71,7 @@ grant execute on function public.is_member(uuid) to authenticated;
 -- 3. 행 단위 보안(RLS)
 -- ─────────────────────────────────────────────────────────────
 
+
 alter table public.households enable row level security;
 alter table public.members enable row level security;
 alter table public.events enable row level security;
