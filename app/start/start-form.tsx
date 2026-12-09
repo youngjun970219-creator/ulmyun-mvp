@@ -3,10 +3,33 @@
 import { useActionState, useState } from "react";
 import { createHousehold, type StartState } from "./actions";
 
-// 1단계: 동의, 2단계: 표시 이름. 두 단계는 한 form이고, 체크한 값은 숨은 칸으로 함께 보낸다.
+// 집 만들기(S2)
 export function StartForm() {
+  return (
+    <ConsentNameForm
+      action={createHousehold}
+      submitLabel="집 만들기"
+      pendingLabel="만드는 중…"
+      nameExample="엄마"
+    />
+  );
+}
+
+// 1단계: 동의, 2단계: 표시 이름. 두 단계는 한 form이고, 체크한 값은 숨은 칸으로 함께 보낸다.
+// 집 만들기(S2)와 초대 링크로 들어오기(S5)가 같은 동의 내용을 쓴다.
+export function ConsentNameForm({
+  action,
+  submitLabel,
+  pendingLabel,
+  nameExample,
+}: {
+  action: (prev: StartState, formData: FormData) => Promise<StartState>;
+  submitLabel: string;
+  pendingLabel: string;
+  nameExample: string;
+}) {
   const [state, formAction, pending] = useActionState<StartState, FormData>(
-    createHousehold,
+    action,
     { status: "idle" },
   );
   const [step, setStep] = useState<"consent" | "name">("consent");
@@ -87,7 +110,7 @@ export function StartForm() {
           <label className="flex flex-col gap-1">
             <span className="font-semibold">표시 이름</span>
             <span className="text-sm">
-              집 사람들에게 보이는 이름이에요. 예: 엄마
+              집 사람들에게 보이는 이름이에요. 예: {nameExample}
             </span>
             <input
               name="display_name"
@@ -111,7 +134,7 @@ export function StartForm() {
             disabled={pending}
             className="rounded bg-black px-4 py-3 text-lg text-white disabled:opacity-40 dark:bg-white dark:text-black"
           >
-            {pending ? "만드는 중…" : "집 만들기"}
+            {pending ? pendingLabel : submitLabel}
           </button>
           <button
             type="button"
