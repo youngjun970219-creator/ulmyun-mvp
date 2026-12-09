@@ -3,13 +3,35 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { sendMagicLink } from "@/lib/auth-link";
 import type { StartState } from "@/app/start/actions";
 import { INVALID_LINK, OTHER_HOUSEHOLD } from "./messages";
 
 const JOIN_FAILED = "들어가지 못했어요. 잠시 뒤 다시 해 주세요.";
+const EMAIL_FIRST = "먼저 이메일로 본인 확인을 해 주세요. 화면을 새로 고치면 이메일 칸이 나와요.";
 
-// 초대 링크로 들어오기 (S5). 페이지에서 token을 묶어(bind) 넘긴다.
-// 로그인하지 않은 사람은 익명 로그인을 먼저 한다(Q2: 이메일·비밀번호 없음).
+export type JoinEmailState =
+  | { status: "idle" }
+  | { status: "sent"; email: string }
+  | { status: "error"; message: string };
+
+// 1단계: 이메일로 본인 확인 (12/9 Q2 변경). 메일 링크를 누르면 이 초대 화면으로 돌아온다
+export async function sendJoinLink(
+  token: string,
+  _prev: JoinEmailState,
+  formData: FormData,
+): Promise<JoinEmailState> {
+  const supabase = await createClient();
+  const { data: ownerName } = await supabase.rpc("invite_info", { p_token: token });
+  if (!ownerName) return { status: "error", message: INVALID_LINK };
+
+  const result = await sendMagicLink(String(formData.get("email") ?? ""), `/join/${token}`);
+  if (!result.ok) return { status: "error", message: result.message };
+  return { status: "sent", email: result.email };
+}
+
+// 2단계: 동의하고 이름을 넣어 들어가기 (S5). 페이지에서 token을 묶어(bind) 넘긴다.
+// 이메일로 로그인한 사람만 들어온다(12/9 Q2: 익명 로그인 쓰지 않음).
 export async function joinHousehold(
   token: string,
   _prev: StartState,
@@ -27,16 +49,11 @@ export async function joinHousehold(
   const healthConsent = formData.get("health") === "on";
   const supabase = await createClient();
 
-  // 익명 계정을 만들기 전에 링크부터 확인한다(틀린 링크로 빈 계정이 생기지 않게)
-  const { data: ownerName } = await supabase.rpc("invite_info", { p_token: token });
-  if (!ownerName) return { status: "error", message: INVALID_LINK };
-
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
-    const { error } = await supabase.auth.signInAnonymously();
-    if (error) return { status: "error", message: JOIN_FAILED };
+  if (!user || user.is_anonymous) {
+    return { status: "error", message: EMAIL_FIRST };
   }
 
   const { error } = await supabase.rpc("join_household", {
@@ -47,6 +64,7 @@ export async function joinHousehold(
   if (error) {
     if (error.code === "P0002") return { status: "error", message: INVALID_LINK };
     if (error.code === "23505") return { status: "error", message: OTHER_HOUSEHOLD };
+    if (error.code === "42501") return { status: "error", message: EMAIL_FIRST };
     return { status: "error", message: JOIN_FAILED };
   }
 
