@@ -39,7 +39,12 @@ async function HomeContent() {
 
   return (
     <>
-      <p className="text-sm">{member.display_name}의 집</p>
+      <p className="flex justify-between gap-2 text-sm">
+        <span>{member.display_name}의 집</span>
+        <Link href="/household" className="underline">
+          구성원·초대 링크
+        </Link>
+      </p>
 
       {!children || children.length === 0 ? (
         <section className="flex flex-col gap-3 rounded border p-4">
