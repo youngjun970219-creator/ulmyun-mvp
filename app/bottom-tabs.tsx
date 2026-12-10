@@ -2,41 +2,81 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, Users } from "lucide-react";
+import { CalendarDays, House, Plus, Settings, Stethoscope, type LucideIcon } from "lucide-react";
 
-// 하단 탭 (S37 틀). 홈 · 우리 집부터. 기록·이유식·패턴 탭은 그 슬라이스(S26·S12·S31)에서 더한다
-const TABS = [
+// 하단 탭 (S39, docs/11 2장): 홈 · 캘린더 · (가운데 큰 원) + 기록 · 병원 · 설정
+// 가운데 + 는 기록 화면이 생기기 전까지 /record "곧 열려요"를 연다 (Q36). S41a에서 기록하기 시트로 바꾼다
+type Tab = { href: string; label: string; icon: LucideIcon };
+
+const LEFT: Tab[] = [
   { href: "/", label: "홈", icon: House },
-  { href: "/household", label: "우리 집", icon: Users },
-] as const;
+  { href: "/calendar", label: "캘린더", icon: CalendarDays },
+];
+const RIGHT: Tab[] = [
+  { href: "/hospital", label: "병원", icon: Stethoscope },
+  // 설정은 S61 설정 화면이 생기기 전까지 지금의 우리 집 화면을 연다
+  { href: "/household", label: "설정", icon: Settings },
+];
+const RECORD_HREF = "/record";
+
+function isActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function BottomTabs() {
   const pathname = usePathname();
+  const recordActive = isActive(pathname, RECORD_HREF);
 
   return (
     <nav
       aria-label="주요 화면"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
-      <ul className="mx-auto flex max-w-md">
-        {TABS.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-          return (
-            <li key={href} className="flex-1">
-              <Link
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-semibold ${
-                  active ? "text-ink" : "text-faint"
-                }`}
-              >
-                <Icon aria-hidden size={26} strokeWidth={active ? 2.4 : 2} />
-                {label}
-              </Link>
-            </li>
-          );
-        })}
+      <ul className="mx-auto grid max-w-md grid-cols-5">
+        {LEFT.map((tab) => (
+          <TabItem key={tab.href} tab={tab} active={isActive(pathname, tab.href)} />
+        ))}
+
+        {/* 가운데 큰 원: 탭 위로 솟게 해서 엄지가 닿기 쉽게 한다 [가정] */}
+        <li className="flex justify-center">
+          <Link
+            href={RECORD_HREF}
+            aria-label="기록하기"
+            aria-current={recordActive ? "page" : undefined}
+            className="-mt-7 flex flex-col items-center gap-1 text-xs font-semibold text-ink"
+          >
+            <span
+              className={`flex size-16 items-center justify-center rounded-full bg-coral text-white shadow-[0_6px_16px_rgb(238_111_87/0.35)] ring-4 transition-colors active:bg-coral-dark ${
+                recordActive ? "ring-coral-soft" : "ring-card"
+              }`}
+            >
+              <Plus aria-hidden size={34} strokeWidth={2.6} />
+            </span>
+            기록
+          </Link>
+        </li>
+
+        {RIGHT.map((tab) => (
+          <TabItem key={tab.href} tab={tab} active={isActive(pathname, tab.href)} />
+        ))}
       </ul>
     </nav>
+  );
+}
+
+function TabItem({ tab: { href, label, icon: Icon }, active }: { tab: Tab; active: boolean }) {
+  return (
+    <li>
+      <Link
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-semibold ${
+          active ? "text-ink" : "text-faint"
+        }`}
+      >
+        <Icon aria-hidden size={26} strokeWidth={active ? 2.4 : 2} />
+        {label}
+      </Link>
+    </li>
   );
 }
