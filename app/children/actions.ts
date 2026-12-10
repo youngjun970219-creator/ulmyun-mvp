@@ -9,6 +9,7 @@ import { ALLERGEN_VALUES } from "@/lib/allergens";
 import { todayInKorea } from "@/lib/korea-date";
 import { EAT_VALUES } from "@/lib/eats";
 import { callingName } from "@/lib/names";
+import { SELECTED_CHILD_COOKIE, SELECTED_CHILD_MAX_AGE } from "@/lib/selected-child";
 
 export type ChildFormState =
   | { status: "idle" }
@@ -117,6 +118,13 @@ export async function saveChild(
     await supabase.rpc("log_event", {
       event_name: "child_added",
       event_props: { child_id: data.id },
+    });
+    // 새로 추가한 아이를 첫 화면에서 바로 보여 준다 (S35 [제안])
+    (await cookies()).set(SELECTED_CHILD_COOKIE, data.id, {
+      path: "/",
+      maxAge: SELECTED_CHILD_MAX_AGE,
+      sameSite: "lax",
+      httpOnly: true,
     });
   }
 

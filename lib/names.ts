@@ -6,3 +6,10 @@ export function callingName(name: string) {
   const hasFinalConsonant = isHangulSyllable && (code - 0xac00) % 28 !== 0;
   return hasFinalConsonant ? `${name}이` : name;
 }
+
+// "~과/와": 은우 → 은우와, 하준 → 하준과. 별명 그대로 쓴다(부르는 말 아님). 한글로 끝나지 않으면 "와(과)"
+export function withAnd(name: string) {
+  const code = name.charCodeAt(name.length - 1);
+  if (code < 0xac00 || code > 0xd7a3) return `${name}와(과)`;
+  return (code - 0xac00) % 28 === 0 ? `${name}와` : `${name}과`;
+}

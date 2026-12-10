@@ -39,3 +39,18 @@ export function ageText(birthDate: string, today: string) {
   const age = childAge(birthDate, today);
   return age ? `${age.months}개월 ${age.days}일` : null;
 }
+
+// 함께한 날 수 (D+). 태어난 날이 D+1 (docs/08 2-1, 12/9 사용자 결정). 생일이 오늘보다 뒤면 null
+export function daysTogether(birthDate: string, today: string) {
+  if (!DATE.test(birthDate) || !DATE.test(today) || birthDate > today) return null;
+  const [by, bm, bd] = birthDate.split("-").map(Number);
+  const [ty, tm, td] = today.split("-").map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(by, bm - 1, bd)) / 86400000) + 1;
+}
+
+// 첫 화면 인사 문장·아이 선택 시트에 쓰는 짧은 나이: "18개월", 1개월이 안 되면 "12일"(D+ 날 수)
+export function shortAgeText(birthDate: string, today: string) {
+  const age = childAge(birthDate, today);
+  if (!age) return null;
+  return age.months >= 1 ? `${age.months}개월` : `${daysTogether(birthDate, today)}일`;
+}
