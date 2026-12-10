@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Suspense } from "react";
+import { Bell, ChevronRight } from "lucide-react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -84,6 +86,16 @@ async function HouseholdContent() {
           ))}
         </ul>
       </Card>
+
+      {/* 알림 켜기 (S6) */}
+      <Link
+        href="/notifications"
+        className="flex min-h-16 items-center gap-3 rounded-card bg-card px-5 shadow-card active:bg-soft"
+      >
+        <Bell aria-hidden size={22} className="text-coral" />
+        <span className="flex-1 text-lg font-bold">알림</span>
+        <ChevronRight aria-hidden size={22} className="text-faint" />
+      </Link>
 
       {link ? (
         <InviteLink link={link} />

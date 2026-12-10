@@ -13,6 +13,9 @@ const pretendard = localFont({
 export const metadata: Metadata = {
   title: "울면출동",
   description: "이유식 준비·육아 기록 인계",
+  // 아이폰 홈 화면에 추가했을 때 앱처럼 열리게 (S6)
+  appleWebApp: { capable: true, title: "울면출동", statusBarStyle: "default" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

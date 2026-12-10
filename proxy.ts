@@ -65,6 +65,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // 정적 파일·이미지·아이콘은 건너뛴다
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // 서비스 워커·웹 앱 정보 파일도 로그인 없이 받아야 한다 (S6)
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
