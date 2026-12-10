@@ -1,18 +1,12 @@
 "use server";
 
-import { sendMagicLink } from "@/lib/auth-link";
+import { handleEmailCode, type EmailCodeState } from "@/lib/email-code";
 
-export type LoginState =
-  | { status: "idle" }
-  | { status: "sent"; email: string }
-  | { status: "error"; message: string };
-
-// 이메일로 로그인 링크를 보낸다 (decisions Q2: 집을 만드는 사람은 이메일 로그인)
-export async function sendLoginLink(
-  _prev: LoginState,
+// 이메일 숫자 코드로 로그인 (decisions Q2, 12/10 링크 → 코드)
+export async function loginWithEmailCode(
+  _prev: EmailCodeState,
   formData: FormData,
-): Promise<LoginState> {
-  const result = await sendMagicLink(String(formData.get("email") ?? ""));
-  if (!result.ok) return { status: "error", message: result.message };
-  return { status: "sent", email: result.email };
+): Promise<EmailCodeState> {
+  // 집이 있으면 첫 화면, 없으면 집 만들기(S2)로 바로 간다
+  return handleEmailCode(formData, async ({ householdId }) => (householdId ? "/" : "/start"));
 }

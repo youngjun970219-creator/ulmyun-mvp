@@ -3,31 +3,34 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { sendMagicLink } from "@/lib/auth-link";
+import { handleEmailCode, type EmailCodeState } from "@/lib/email-code";
 import type { StartState } from "@/app/start/actions";
 import { INVALID_LINK, OTHER_HOUSEHOLD } from "./messages";
 
 const JOIN_FAILED = "들어가지 못했어요. 잠시 뒤 다시 해 주세요.";
 const EMAIL_FIRST = "먼저 이메일로 본인 확인을 해 주세요. 화면을 새로 고치면 이메일 칸이 나와요.";
 
-export type JoinEmailState =
-  | { status: "idle" }
-  | { status: "sent"; email: string }
-  | { status: "error"; message: string };
-
-// 1단계: 이메일로 본인 확인 (12/9 Q2 변경). 메일 링크를 누르면 이 초대 화면으로 돌아온다
-export async function sendJoinLink(
+// 1단계: 이메일 숫자 코드로 본인 확인 (12/9 Q2, 12/10 링크 → 코드).
+// 코드가 맞으면 이 초대 화면으로 돌아와 2단계(동의·이름)를 보여 준다
+export async function joinWithEmailCode(
   token: string,
-  _prev: JoinEmailState,
+  _prev: EmailCodeState,
   formData: FormData,
-): Promise<JoinEmailState> {
+): Promise<EmailCodeState> {
   const supabase = await createClient();
   const { data: ownerName } = await supabase.rpc("invite_info", { p_token: token });
   if (!ownerName) return { status: "error", message: INVALID_LINK };
 
-  const result = await sendMagicLink(String(formData.get("email") ?? ""), `/join/${token}`);
-  if (!result.ok) return { status: "error", message: result.message };
-  return { status: "sent", email: result.email };
+  return handleEmailCode(formData, async ({ supabase: db, householdId }) => {
+    if (!householdId) return `/join/${token}`; // 2단계(동의·이름)로
+    const { data: household } = await db
+      .from("households")
+      .select("invite_token")
+      .eq("id", householdId)
+      .maybeSingle();
+    // 이미 이 집 구성원이면 첫 화면, 다른 집 구성원이면 초대 화면에서 안내를 보여 준다
+    return household?.invite_token === token ? "/" : `/join/${token}`;
+  });
 }
 
 // 2단계: 동의하고 이름을 넣어 들어가기 (S5). 페이지에서 token을 묶어(bind) 넘긴다.

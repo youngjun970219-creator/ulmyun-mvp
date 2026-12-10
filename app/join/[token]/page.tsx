@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { ConsentNameForm } from "@/app/start/start-form";
-import { joinHousehold, sendJoinLink } from "./actions";
-import { JoinEmailForm } from "./join-email-form";
+import { EmailCodeForm } from "@/app/email-code-form";
+import { joinHousehold, joinWithEmailCode } from "./actions";
 import { OTHER_HOUSEHOLD } from "./messages";
 
 // 초대 링크로 들어오기 (S5). 로그인하지 않아도 열린다(proxy.ts PUBLIC_PATHS).
@@ -13,21 +13,14 @@ export default function JoinPage(props: PageProps<"/join/[token]">) {
   return (
     <main className="mx-auto flex w-full max-w-sm flex-col gap-4 p-6">
       <Suspense fallback={<p>불러오는 중…</p>}>
-        <JoinContent params={props.params} searchParams={props.searchParams} />
+        <JoinContent params={props.params} />
       </Suspense>
     </main>
   );
 }
 
-async function JoinContent({
-  params,
-  searchParams,
-}: {
-  params: PageProps<"/join/[token]">["params"];
-  searchParams: PageProps<"/join/[token]">["searchParams"];
-}) {
+async function JoinContent({ params }: { params: PageProps<"/join/[token]">["params"] }) {
   const { token } = await params;
-  const { error } = await searchParams;
 
   // 링크가 맞으면 집 만든 사람의 이름만 받는다. 집의 다른 정보는 들어온 뒤에만 보인다
   const supabase = await createClient();
@@ -51,7 +44,11 @@ async function JoinContent({
     return (
       <>
         <h1 className="text-2xl font-semibold">{ownerName}의 집에 들어가요</h1>
-        <JoinEmailForm action={sendJoinLink.bind(null, token)} linkError={error === "link"} />
+        <p className="text-sm">
+          먼저 이메일로 본인 확인을 해 주세요. 메일로 온 숫자 코드를 넣으면 돼요. 비밀번호는 없고, 휴대폰을
+          바꿔도 같은 이메일로 다시 들어올 수 있어요.
+        </p>
+        <EmailCodeForm action={joinWithEmailCode.bind(null, token)} />
       </>
     );
   }
