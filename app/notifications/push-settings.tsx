@@ -144,7 +144,7 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
           <li className="flex items-start gap-3">
             <Step n={3} />
             <span className="break-keep">
-              홈 화면의 <b>울면출동</b> 아이콘으로 열고, 다시 이 화면(우리 집 → 알림)에 와요.
+              홈 화면의 <b>울면출동</b> 아이콘으로 열고, 다시 이 화면(설정 → 알림)에 와요.
             </span>
           </li>
         </ol>

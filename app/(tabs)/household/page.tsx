@@ -1,20 +1,30 @@
 import Link from "next/link";
-import { Suspense } from "react";
-import { Bell, ChevronRight } from "lucide-react";
+import { Suspense, type ReactNode } from "react";
+import { Bell, ChevronRight, FileText, Plus } from "lucide-react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember, getHouseholdOwnerName } from "@/lib/household";
+import { shortAgeText } from "@/lib/age";
+import { childPhotoUrl } from "@/lib/child-photo";
+import { todayInKorea } from "@/lib/korea-date";
 import { Card, Loading, Page, PageTitle } from "@/components/ui";
+import { ChildAvatar } from "@/app/children/child-avatar";
+import { LogoutButton } from "@/app/logout-button";
+import { SavedToast } from "@/app/saved-toast";
 import { InviteLink } from "./invite-link";
 
-// 집 구성원과 초대 링크 (S4)
-export default function HouseholdPage() {
+// 설정 (S38, Q30, docs/08 7-1): 아이 → 우리 집 구성원·초대 링크(S4) → 앱 설정 → 로그아웃
+// 주소는 /household 그대로 [제안]. 하단 탭 이름은 "설정"(S39)
+export default function SettingsPage() {
   return (
     <Page withTabs>
+      <PageTitle>설정</PageTitle>
       <Suspense fallback={<Loading />}>
-        <HouseholdContent />
+        <SettingsContent />
       </Suspense>
+      <LogoutButton />
+      <SavedToast />
     </Page>
   );
 }
@@ -27,25 +37,34 @@ const joinedDate = new Intl.DateTimeFormat("ko-KR", {
   day: "numeric",
 });
 
-async function HouseholdContent() {
+async function SettingsContent() {
   const { user, member } = await getCurrentMember();
   if (!user) redirect("/login");
   if (!member) redirect("/start");
 
   const supabase = await createClient();
-  const [{ data: household }, { data: members }, ownerName] = await Promise.all([
-    supabase
-      .from("households")
-      .select("invite_token")
-      .eq("id", member.household_id)
-      .single(),
-    supabase
-      .from("members")
-      .select("user_id, display_name, joined_at")
-      .eq("household_id", member.household_id)
-      .order("joined_at"),
-    getHouseholdOwnerName(member.household_id),
-  ]);
+  const [{ data: household }, { data: members }, { data: children }, ownerName] =
+    await Promise.all([
+      supabase
+        .from("households")
+        .select("invite_token")
+        .eq("id", member.household_id)
+        .single(),
+      supabase
+        .from("members")
+        .select("user_id, display_name, joined_at")
+        .eq("household_id", member.household_id)
+        .order("joined_at"),
+      // 첫 화면과 같은 아이 목록 (S38 서버: 새 기능 없음)
+      supabase
+        .from("children")
+        .select("id, nickname, birth_date, photo_path")
+        .eq("household_id", member.household_id)
+        .is("deleted_at", null)
+        .order("created_at"),
+      getHouseholdOwnerName(member.household_id),
+    ]);
+  const today = todayInKorea();
 
   // 링크 앞부분은 지금 열린 주소(로컬이면 localhost, 배포면 Vercel 주소)를 그대로 쓴다
   const headerList = await headers();
@@ -56,11 +75,44 @@ async function HouseholdContent() {
 
   return (
     <>
-      {/* 첫 화면 맨 위와 같은 이름: 집을 만든 사람 기준 */}
-      <PageTitle sub="함께 아이를 돌보는 사람들이에요.">
-        {ownerName ?? member.display_name}의 집
-      </PageTitle>
-      <Card title={`구성원 ${(members ?? []).length}명`}>
+      {/* 아이: 누르면 고치기 화면, 저장하면 설정으로 돌아온다 */}
+      <Card title="아이">
+        <ul className="-mx-5 flex flex-col">
+          {(children ?? []).map((c) => {
+            const age = shortAgeText(c.birth_date, today);
+            return (
+              <li key={c.id} className="border-t border-line first:border-t-0">
+                <Link
+                  href={`/children/${c.id}/edit?from=settings`}
+                  className="flex min-h-16 items-center gap-3 px-5 py-2 active:bg-soft"
+                >
+                  <ChildAvatar size={44} photoUrl={childPhotoUrl(c)} />
+                  <span className="min-w-0 flex-1 truncate text-lg font-semibold">
+                    {c.nickname}
+                    {age && <span className="font-normal text-muted"> · {age}</span>}
+                  </span>
+                  <ChevronRight aria-hidden size={22} className="text-faint" />
+                </Link>
+              </li>
+            );
+          })}
+          <li className="border-t border-line first:border-t-0">
+            <Link
+              href="/children/new"
+              className="flex min-h-16 items-center gap-3 px-5 font-semibold text-muted active:bg-soft"
+            >
+              <span className="flex size-11 items-center justify-center rounded-full border border-dashed border-faint">
+                <Plus aria-hidden size={22} />
+              </span>
+              아이 추가
+            </Link>
+          </li>
+        </ul>
+      </Card>
+
+      {/* 집 이름은 첫 화면 맨 위와 같은 규칙: 집을 만든 사람 기준 */}
+      <Card title={`${ownerName ?? member.display_name}의 집 · 구성원 ${(members ?? []).length}명`}>
+        <p className="-mt-1 text-sm text-muted">함께 아이를 돌보는 사람들이에요.</p>
         <ul className="flex flex-col">
           {(members ?? []).map((m) => (
             <li
@@ -87,16 +139,6 @@ async function HouseholdContent() {
         </ul>
       </Card>
 
-      {/* 알림 켜기 (S6) */}
-      <Link
-        href="/notifications"
-        className="flex min-h-16 items-center gap-3 rounded-card bg-card px-5 shadow-card active:bg-soft"
-      >
-        <Bell aria-hidden size={22} className="text-coral" />
-        <span className="flex-1 text-lg font-bold">알림</span>
-        <ChevronRight aria-hidden size={22} className="text-faint" />
-      </Link>
-
       {link ? (
         <InviteLink link={link} />
       ) : (
@@ -104,6 +146,30 @@ async function HouseholdContent() {
           초대 링크를 불러오지 못했어요. 잠시 후 다시 열어 주세요.
         </p>
       )}
+
+      {/* 앱 설정 */}
+      <Card title="앱 설정">
+        <ul className="-mx-5 flex flex-col">
+          <SettingRow href="/notifications" icon={<Bell aria-hidden size={22} className="text-coral" />}>
+            알림
+          </SettingRow>
+          <SettingRow href="/privacy" icon={<FileText aria-hidden size={22} className="text-coral" />}>
+            개인정보처리방침
+          </SettingRow>
+        </ul>
+      </Card>
     </>
+  );
+}
+
+function SettingRow({ href, icon, children }: { href: string; icon: ReactNode; children: ReactNode }) {
+  return (
+    <li className="border-t border-line first:border-t-0">
+      <Link href={href} className="flex min-h-14 items-center gap-3 px-5 active:bg-soft">
+        {icon}
+        <span className="flex-1 text-lg font-semibold">{children}</span>
+        <ChevronRight aria-hidden size={22} className="text-faint" />
+      </Link>
+    </li>
   );
 }

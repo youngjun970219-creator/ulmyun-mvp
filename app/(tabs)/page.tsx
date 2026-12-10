@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { allergyText } from "@/lib/allergens";
@@ -11,7 +11,6 @@ import { todayInKorea } from "@/lib/korea-date";
 import { callingName, withAnd } from "@/lib/names";
 import { SELECTED_CHILD_COOKIE } from "@/lib/selected-child";
 import { Card, Loading, Page, buttonClass } from "@/components/ui";
-import { LogoutButton } from "@/app/logout-button";
 import { SavedToast } from "@/app/saved-toast";
 import { ChildHome } from "./child-picker";
 import { PhotoBox } from "@/app/children/photo-picker";
@@ -19,13 +18,13 @@ import { childPhotoUrl } from "@/lib/child-photo";
 
 // 첫 화면 (S35, docs/08 2-1). 맨 위: 아이 이름 버튼 → 아이 선택 시트, 인사 문장·D+, 사진 상자(S36)
 // 그 아래: 지금 고른 아이 한 명의 내용(S3). 진행 중·마지막 기록은 S14에서 더한다.
+// 아이 정보 고치기·로그아웃은 설정과 아이 선택 시트로 옮겼다 (S38, Q30)
 export default function Home() {
   return (
     <Page withTabs>
       <Suspense fallback={<Loading />}>
         <HomeContent />
       </Suspense>
-      <LogoutButton />
       <SavedToast />
     </Page>
   );
@@ -116,20 +115,10 @@ function ChildPanel({ child, today }: { child: HomeChild; today: string }) {
       </header>
 
       <Card>
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="text-xl font-bold break-keep">{child.nickname}</h2>
-            {allergies && (
-              <p className="text-sm text-muted break-keep">알레르기: {allergies}</p>
-            )}
-          </div>
-          <Link
-            href={`/children/${child.id}/edit`}
-            className={`${buttonClass.small} shrink-0 gap-1`}
-          >
-            <Pencil aria-hidden size={16} />
-            고치기
-          </Link>
+        {/* 알레르기 한 줄은 먹이기 직전에 봐야 해서 고치기 없이 남긴다 (Q30 [제안]) */}
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 className="text-xl font-bold break-keep">{child.nickname}</h2>
+          {allergies && <p className="text-sm text-muted break-keep">알레르기: {allergies}</p>}
         </div>
         {/* Q25: 지금 먹는 것이 비어 있는 아이는 여기서 한 번 묻는다. 고르면 사라진다. 푸시 없음 */}
         {(!child.eats || child.eats.length === 0) && (

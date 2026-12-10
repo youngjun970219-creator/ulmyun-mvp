@@ -7,13 +7,14 @@ import { todayInKorea } from "@/lib/korea-date";
 import { ChildForm } from "../../child-form";
 import { PhotoField } from "../../photo-picker";
 import { childPhotoUrl } from "@/lib/child-photo";
+import { returnPathFor } from "@/lib/return-to";
 
 export default function EditChildPage(props: PageProps<"/children/[id]/edit">) {
   return (
     <Page>
       <PageTitle>아이 정보 고치기</PageTitle>
       <Suspense fallback={<Loading />}>
-        <EditChildContent params={props.params} />
+        <EditChildContent params={props.params} searchParams={props.searchParams} />
       </Suspense>
     </Page>
   );
@@ -21,10 +22,14 @@ export default function EditChildPage(props: PageProps<"/children/[id]/edit">) {
 
 async function EditChildContent({
   params,
+  searchParams,
 }: {
   params: PageProps<"/children/[id]/edit">["params"];
+  searchParams: PageProps<"/children/[id]/edit">["searchParams"];
 }) {
-  const { id } = await params;
+  const [{ id }, { from }] = await Promise.all([params, searchParams]);
+  // 연 곳으로 돌아간다: 설정에서 열면 설정, 그 밖(아이 선택 시트·첫 화면)은 첫 화면 (S38)
+  const returnTo = returnPathFor(from);
   const { user, member } = await getCurrentMember();
   if (!user) redirect("/login");
   if (!member) redirect("/start");
@@ -45,7 +50,12 @@ async function EditChildContent({
         <PhotoField childId={child.id} photoUrl={childPhotoUrl(child)} />
       </Card>
       <Card>
-        <ChildForm child={child} showAllergy={member.health_consent} maxDate={todayInKorea()} />
+        <ChildForm
+          child={child}
+          showAllergy={member.health_consent}
+          maxDate={todayInKorea()}
+          returnTo={returnTo}
+        />
       </Card>
     </>
   );

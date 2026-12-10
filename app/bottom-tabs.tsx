@@ -14,7 +14,7 @@ const LEFT: Tab[] = [
 ];
 const RIGHT: Tab[] = [
   { href: "/hospital", label: "병원", icon: Stethoscope },
-  // 설정은 S61 설정 화면이 생기기 전까지 지금의 우리 집 화면을 연다
+  // 설정 화면 주소는 /household 그대로 (S38)
   { href: "/household", label: "설정", icon: Settings },
 ];
 const RECORD_HREF = "/record";

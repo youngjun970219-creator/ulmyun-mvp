@@ -406,10 +406,13 @@ export function ChildForm({
   child,
   showAllergy,
   maxDate,
+  returnTo,
 }: {
   child: Child;
   showAllergy: boolean;
   maxDate: string;
+  /** 저장·취소 뒤 돌아갈 곳 ("/" 또는 "/household", S38) */
+  returnTo: string;
 }) {
   const [state, formAction, pending] = useActionState<ChildFormState, FormData>(
     saveChild,
@@ -431,6 +434,7 @@ export function ChildForm({
       className="flex flex-col gap-5"
     >
       <input type="hidden" name="child_id" value={child.id} />
+      <input type="hidden" name="return_to" value={returnTo} />
       <NameAndBirthFields f={f} maxDate={maxDate} />
       <EatsField f={f} showError={eatsTried} />
       {showAllergy && <AllergyField f={f} child={child} />}
@@ -438,7 +442,7 @@ export function ChildForm({
       <button type="submit" disabled={pending} className={primaryButton}>
         {pending ? "저장하는 중…" : "저장"}
       </button>
-      <Link href="/" className={buttonClass.text}>
+      <Link href={returnTo} className={buttonClass.text}>
         취소
       </Link>
     </form>

@@ -10,6 +10,7 @@ import { todayInKorea } from "@/lib/korea-date";
 import { EAT_VALUES } from "@/lib/eats";
 import { callingName } from "@/lib/names";
 import { SELECTED_CHILD_COOKIE, SELECTED_CHILD_MAX_AGE } from "@/lib/selected-child";
+import { safeReturnPath } from "@/lib/return-to";
 
 export type ChildFormState =
   | { status: "idle" }
@@ -137,7 +138,8 @@ export async function saveChild(
   // 브라우저가 미리 받아 둔 화면(첫 화면, 고치기 화면)을 지운다.
   // 안 지우면 고친 뒤 다시 "고치기"를 눌렀을 때 예전 값(바꾸기 전 이름)이 보인다
   revalidatePath("/", "layout");
-  redirect("/");
+  // 고치기는 연 곳으로(설정 → 설정, 시트·첫 화면 → 첫 화면, S38). 아이 추가는 첫 화면에서 새 아이를 보여 준다
+  redirect(childId ? safeReturnPath(formData.get("return_to")) : "/");
 }
 
 // 하준이 → 하준이를, 서아 → 서아를. 받침 있는 한글로 끝나면 "을", 한글이 아니면 "을(를)"

@@ -4,12 +4,12 @@ import { getCurrentMember } from "@/lib/household";
 import { Loading, Page, PageTitle, TextLink } from "@/components/ui";
 import { PushSettings } from "./push-settings";
 
-// 알림 켜기 (S6). 우리 집 탭에서 들어온다
+// 알림 켜기 (S6). 설정 탭에서 들어온다 (S38)
 export default function NotificationsPage() {
   return (
     <Page>
       <TextLink href="/household" className="-ml-2 self-start no-underline">
-        ← 우리 집
+        ← 설정
       </TextLink>
       <PageTitle sub="같은 집 사람이 기록을 남기면 이 기기로 알려 드려요.">알림</PageTitle>
       <Suspense fallback={<Loading />}>
