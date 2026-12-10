@@ -14,6 +14,8 @@ import { Card, Loading, Page, buttonClass } from "@/components/ui";
 import { LogoutButton } from "@/app/logout-button";
 import { SavedToast } from "@/app/saved-toast";
 import { ChildHome } from "./child-picker";
+import { PhotoBox } from "@/app/children/photo-picker";
+import { childPhotoUrl } from "@/lib/child-photo";
 
 // 첫 화면 (S35, docs/08 2-1). 맨 위: 아이 이름 버튼 → 아이 선택 시트, 인사 문장·D+, 사진 상자(S36)
 // 그 아래: 지금 고른 아이 한 명의 내용(S3). 진행 중·마지막 기록은 S14에서 더한다.
@@ -38,7 +40,7 @@ async function HomeContent() {
   const [{ data: children }, cookieStore] = await Promise.all([
     supabase
       .from("children")
-      .select("id, nickname, birth_date, allergy_status, allergies, allergy_other, eats")
+      .select("id, nickname, birth_date, allergy_status, allergies, allergy_other, eats, photo_path")
       .eq("household_id", member.household_id)
       .is("deleted_at", null)
       .order("created_at"),
@@ -70,6 +72,7 @@ async function HomeContent() {
         id: c.id,
         nickname: c.nickname,
         age: shortAgeText(c.birth_date, today),
+        photoUrl: childPhotoUrl(c),
       }))}
       selectedId={child.id}
       panels={Object.fromEntries(
@@ -87,6 +90,7 @@ type HomeChild = {
   allergies: string[] | null;
   allergy_other: string | null;
   eats: string[] | null;
+  photo_path: string | null;
 };
 
 // 아이 한 명의 첫 화면 내용: 인사 문장·D+, 사진 상자, 아이 카드
@@ -107,13 +111,8 @@ function ChildPanel({ child, today }: { child: HomeChild; today: string }) {
           </h1>
           {dDay && <p className="text-base font-medium text-muted">D+{dDay}</p>}
         </div>
-        {/* 아이 사진 상자: 누르면 사진 넣기는 S36에서 */}
-        <div
-          aria-hidden
-          className="flex size-22 shrink-0 items-center justify-center rounded-card border-2 border-dashed border-faint text-faint"
-        >
-          <Plus size={30} />
-        </div>
+        {/* 아이 사진 상자 (S36) */}
+        <PhotoBox childId={child.id} nickname={child.nickname} photoUrl={childPhotoUrl(child)} />
       </header>
 
       <Card>

@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { todayInKorea } from "@/lib/korea-date";
 import { ChildForm } from "../../child-form";
+import { PhotoField } from "../../photo-picker";
+import { childPhotoUrl } from "@/lib/child-photo";
 
 export default function EditChildPage(props: PageProps<"/children/[id]/edit">) {
   return (
@@ -31,15 +33,20 @@ async function EditChildContent({
   const supabase = await createClient();
   const { data: child } = await supabase
     .from("children")
-    .select("id, nickname, birth_date, allergy_status, allergies, allergy_other, eats")
+    .select("id, nickname, birth_date, allergy_status, allergies, allergy_other, eats, photo_path")
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();
   if (!child) notFound();
 
   return (
-    <Card>
-      <ChildForm child={child} showAllergy={member.health_consent} maxDate={todayInKorea()} />
-    </Card>
+    <>
+      <Card>
+        <PhotoField childId={child.id} photoUrl={childPhotoUrl(child)} />
+      </Card>
+      <Card>
+        <ChildForm child={child} showAllergy={member.health_consent} maxDate={todayInKorea()} />
+      </Card>
+    </>
   );
 }

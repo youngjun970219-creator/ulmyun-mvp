@@ -48,8 +48,8 @@ export function ConsentNameForm({
             <section>
               <h2 className="mb-1 text-base font-bold">받는 것</h2>
               <p>
-                이메일, 표시 이름, 아이 별명·생년월일, 먹이기·기저귀·수면 같은
-                기록, 장 본 재료
+                이메일, 표시 이름, 아이 별명·생년월일, 아이 사진(넣을 때만),
+                먹이기·기저귀·수면 같은 기록, 장 본 재료
               </p>
             </section>
             <section>
