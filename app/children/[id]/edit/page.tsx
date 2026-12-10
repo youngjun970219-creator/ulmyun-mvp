@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Card, Loading, Page, PageTitle } from "@/components/ui";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
@@ -7,12 +8,12 @@ import { ChildForm } from "../../child-form";
 
 export default function EditChildPage(props: PageProps<"/children/[id]/edit">) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold">아이 정보 고치기</h1>
-      <Suspense fallback={<p>불러오는 중…</p>}>
+    <Page>
+      <PageTitle>아이 정보 고치기</PageTitle>
+      <Suspense fallback={<Loading />}>
         <EditChildContent params={props.params} />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -37,10 +38,8 @@ async function EditChildContent({
   if (!child) notFound();
 
   return (
-    <ChildForm
-      child={child}
-      showAllergy={member.health_consent}
-      maxDate={todayInKorea()}
-    />
+    <Card>
+      <ChildForm child={child} showAllergy={member.health_consent} maxDate={todayInKorea()} />
+    </Card>
   );
 }

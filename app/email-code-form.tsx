@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import type { EmailCodeState } from "@/lib/email-code";
+import { ErrorText, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 
 // 이메일 → 메일로 받은 숫자 코드 입력 (S1 로그인, S5 초대받은 사람 — 12/10 Q2)
 export function EmailCodeForm({
@@ -13,16 +14,17 @@ export function EmailCodeForm({
 
   if (state.status === "sent") {
     return (
-      <div className="flex flex-col gap-3">
-        <form action={formAction} className="flex flex-col gap-3">
-          <p role="status" className="rounded border p-3 text-sm">
+      <div className="flex flex-col gap-4">
+        <form action={formAction} className="flex flex-col gap-4">
+          <Notice>
+            <span role="status">
             <span className="font-semibold">{state.email}</span>로 숫자 코드를 보냈어요. 메일은 휴대폰
             메일 앱 등 어디서 열어도 괜찮아요. 코드는 1시간 안에 넣어 주세요. 메일이 안 보이면 스팸함도
             확인해 주세요.
-          </p>
+            </span>
+          </Notice>
           <input type="hidden" name="email" value={state.email} />
-          <label className="flex flex-col gap-1">
-            <span>메일로 받은 코드</span>
+          <Field label="메일로 받은 코드">
             <input
               name="code"
               inputMode="numeric"
@@ -31,27 +33,23 @@ export function EmailCodeForm({
               maxLength={12}
               required
               autoFocus
-              className="rounded border px-3 py-3 text-center text-2xl tracking-widest"
+              className={`${inputClass} text-center text-2xl font-semibold tracking-[0.3em]`}
             />
-          </label>
+          </Field>
           <button
             type="submit"
             disabled={pending}
-            className="rounded bg-black px-4 py-3 text-lg text-white disabled:opacity-40 dark:bg-white dark:text-black"
+            className={buttonClass.primary}
           >
             {pending ? "확인하는 중…" : "확인"}
           </button>
-          {state.message && (
-            <p role="alert" className="text-sm text-red-600">
-              {state.message}
-            </p>
-          )}
+          {state.message && <ErrorText>{state.message}</ErrorText>}
         </form>
-        <form action={formAction}>
+        <form action={formAction} className="flex justify-center">
           <input type="hidden" name="email" value={state.email} />
           <input type="hidden" name="code" value="" />
           <input type="hidden" name="resend" value="1" />
-          <button type="submit" disabled={pending} className="text-sm underline disabled:opacity-40">
+          <button type="submit" disabled={pending} className={`${buttonClass.text} text-sm underline`}>
             메일이 안 왔어요 · 코드 다시 받기
           </button>
         </form>
@@ -60,30 +58,26 @@ export function EmailCodeForm({
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1">
-        <span>이메일</span>
+    <form action={formAction} className="flex flex-col gap-4">
+      <Field label="이메일">
         <input
           name="email"
           type="email"
           required
           autoComplete="email"
           defaultValue={state.status === "error" ? state.email : undefined}
-          className="rounded border px-3 py-3 text-lg"
+          placeholder="name@example.com"
+          className={inputClass}
         />
-      </label>
+      </Field>
       <button
         type="submit"
         disabled={pending}
-        className="rounded bg-black px-4 py-3 text-lg text-white disabled:opacity-40 dark:bg-white dark:text-black"
+        className={buttonClass.primary}
       >
         {pending ? "보내는 중…" : "코드 받기"}
       </button>
-      {state.status === "error" && (
-        <p role="alert" className="text-sm text-red-600">
-          {state.message}
-        </p>
-      )}
+      {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
     </form>
   );
 }

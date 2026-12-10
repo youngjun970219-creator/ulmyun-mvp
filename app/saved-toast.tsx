@@ -37,10 +37,10 @@ export function SavedToast() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-6"
+      className="pointer-events-none fixed inset-x-0 bottom-24 z-30 flex justify-center px-6"
     >
       {message && (
-        <p className="rounded-full bg-black px-5 py-3 text-white shadow-lg dark:bg-white dark:text-black">
+        <p className="rounded-full bg-ink px-5 py-3 font-medium text-white shadow-lg">
           ✓ {message}
         </p>
       )}

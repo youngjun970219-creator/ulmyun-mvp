@@ -6,6 +6,7 @@ import { ALLERGENS } from "@/lib/allergens";
 import { EATS } from "@/lib/eats";
 import { ageText } from "@/lib/age";
 import { callingName } from "@/lib/names";
+import { buttonClass, checkClass, inputClass } from "@/components/ui";
 import { saveChild, type ChildFormState } from "./actions";
 
 type Child = {
@@ -18,8 +19,11 @@ type Child = {
   eats: string[] | null;
 };
 
-const primaryButton =
-  "rounded bg-black px-4 py-3 text-lg text-white disabled:opacity-40 dark:bg-white dark:text-black";
+const primaryButton = buttonClass.primary;
+
+// 고르는 칸(체크·라디오): 큰 알약 모양, 고르면 코랄 테두리
+const choiceClass =
+  "flex min-h-12 items-center gap-3 rounded-field border border-line bg-card px-4 text-base has-[:checked]:border-coral has-[:checked]:bg-coral-soft";
 
 // 이름·생년월일·지금 먹는 것·알레르기 입력 상태. 추가(단계별)와 고치기(한 페이지)가 함께 쓴다
 function useChildFields(child: Child | undefined, maxDate: string) {
@@ -44,9 +48,9 @@ type Fields = ReturnType<typeof useChildFields>;
 function NameAndBirthFields({ f, maxDate }: { f: Fields; maxDate: string }) {
   return (
     <>
-      <label className="flex flex-col gap-1">
-        <span className="font-semibold">이름</span>
-        <span className="text-sm">아이의 별명 또는 부르고 싶은 이름을 적어주세요.</span>
+      <label className="flex flex-col gap-2">
+        <span className="text-base font-semibold">이름</span>
+        <span className="text-sm text-muted">아이의 별명 또는 부르고 싶은 이름을 적어주세요.</span>
         <input
           name="nickname"
           type="text"
@@ -55,12 +59,12 @@ function NameAndBirthFields({ f, maxDate }: { f: Fields; maxDate: string }) {
           value={f.nickname}
           onChange={(e) => f.setNickname(e.target.value)}
           autoComplete="off"
-          className="rounded border px-3 py-3 text-lg"
+          className={inputClass}
         />
       </label>
 
-      <label className="flex flex-col gap-1">
-        <span className="font-semibold">생년월일</span>
+      <label className="flex flex-col gap-2">
+        <span className="text-base font-semibold">생년월일</span>
         <input
           name="birth_date"
           type="date"
@@ -68,11 +72,11 @@ function NameAndBirthFields({ f, maxDate }: { f: Fields; maxDate: string }) {
           max={maxDate}
           value={f.birthDate}
           onChange={(e) => f.setBirthDate(e.target.value)}
-          className="rounded border px-3 py-3 text-lg"
+          className={inputClass}
         />
-        {f.age && <span className="text-sm">오늘 기준 {f.age}</span>}
+        {f.age && <span className="text-sm font-medium text-coral-dark">오늘 기준 {f.age}</span>}
         {f.birthInFuture && (
-          <span role="alert" className="text-sm text-red-600">
+          <span role="alert" className="text-sm font-medium text-danger">
             아직 오지 않은 날짜예요. 생년월일을 한 번 더 확인해 주세요.
           </span>
         )}
@@ -84,13 +88,13 @@ function NameAndBirthFields({ f, maxDate }: { f: Fields; maxDate: string }) {
 function EatsField({ f, showError }: { f: Fields; showError: boolean }) {
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="font-semibold">지금 {f.name}는 무엇을 먹고 있나요?</legend>
-      <p className="text-sm">
+      <legend className="mb-1 text-base font-semibold">지금 {f.name}는 무엇을 먹고 있나요?</legend>
+      <p className="text-sm text-muted break-keep">
         먹고 있는 걸 모두 골라 주세요. 아이가 자라면서 바뀌면 언제든 고칠 수 있어요.
       </p>
       <div className="grid grid-cols-2 gap-2">
         {EATS.map((option) => (
-          <label key={option.value} className="flex items-center gap-2">
+          <label key={option.value} className={choiceClass}>
             <input
               type="checkbox"
               name="eats"
@@ -103,14 +107,14 @@ function EatsField({ f, showError }: { f: Fields; showError: boolean }) {
                     : prev.filter((v) => v !== option.value),
                 )
               }
-              className="size-5"
+              className={checkClass}
             />
             {option.label}
           </label>
         ))}
       </div>
       {showError && f.eats.length === 0 && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm font-medium text-danger">
           하나 이상 골라 주세요. 가장 자주 먹는 것 하나만 골라도 괜찮아요.
         </p>
       )}
@@ -130,26 +134,26 @@ function AllergyField({
 }) {
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="font-semibold">{f.name} 알레르기 체크</legend>
-      <p className="text-sm">
+      <legend className="mb-1 text-base font-semibold">{f.name} 알레르기 체크</legend>
+      <p className="text-sm text-muted break-keep">
         병원에서 들었거나 직접 확인한 알레르기가 있다면 알려 주세요. 확실하지 않으면
         &lsquo;모름&rsquo;을 골라도 괜찮아요.
       </p>
       {later}
-      <div className="flex gap-4">
+      <div className="flex gap-2">
         {[
           { value: "yes", label: "있음" },
           { value: "no", label: "없음" },
           { value: "unknown", label: "모름" },
         ].map((option) => (
-          <label key={option.value} className="flex items-center gap-1">
+          <label key={option.value} className={`${choiceClass} flex-1 justify-center`}>
             <input
               type="radio"
               name="allergy_status"
               value={option.value}
               checked={f.allergyStatus === option.value}
               onChange={() => f.setAllergyStatus(option.value)}
-              className="size-5"
+              className={checkClass}
             />
             {option.label}
           </label>
@@ -157,31 +161,31 @@ function AllergyField({
       </div>
 
       {f.allergyStatus === "yes" && (
-        <div className="flex flex-col gap-2 rounded border p-3">
-          <p className="text-sm">해당하는 걸 모두 골라 주세요.</p>
+        <div className="flex flex-col gap-3 rounded-field bg-soft p-4">
+          <p className="text-sm font-medium">해당하는 걸 모두 골라 주세요.</p>
           <div className="grid grid-cols-2 gap-2">
             {ALLERGENS.map((allergen) => (
-              <label key={allergen.value} className="flex items-center gap-2">
+              <label key={allergen.value} className={choiceClass}>
                 <input
                   type="checkbox"
                   name="allergies"
                   value={allergen.value}
                   defaultChecked={child?.allergies?.includes(allergen.value)}
-                  className="size-5"
+                  className={checkClass}
                 />
                 {allergen.label}
               </label>
             ))}
           </div>
-          <label className="flex flex-col gap-1">
-            <span className="text-sm">목록에 없다면 직접 적어 주세요 (선택)</span>
+          <label className="flex flex-col gap-2">
+            <span className="text-sm text-muted">목록에 없다면 직접 적어 주세요 (선택)</span>
             <input
               name="allergy_other"
               type="text"
               maxLength={50}
               defaultValue={child?.allergy_other ?? ""}
               autoComplete="off"
-              className="rounded border px-3 py-2"
+              className={inputClass}
             />
           </label>
         </div>
@@ -193,7 +197,7 @@ function AllergyField({
 function ServerError({ state }: { state: ChildFormState }) {
   if (state.status !== "error") return null;
   return (
-    <p role="alert" className="text-sm text-red-600">
+    <p role="alert" className="text-sm font-medium text-danger">
       {state.message}
     </p>
   );
@@ -221,8 +225,8 @@ function Stepper({
           <span
             className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-sm ${
               done || active
-                ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
-                : "border-gray-300 text-gray-400"
+                ? "border-coral bg-coral text-white"
+                : "border-line bg-card text-faint"
             }`}
           >
             {done ? "✓" : n}
@@ -230,7 +234,7 @@ function Stepper({
         );
         const text = (
           <span
-            className={`text-xs ${active ? "font-semibold" : done ? "" : "text-gray-400"}`}
+            className={`text-xs ${active ? "font-bold text-ink" : done ? "text-muted" : "text-faint"}`}
           >
             {label}
           </span>
@@ -259,7 +263,7 @@ function Stepper({
             {n < labels.length && (
               <span
                 aria-hidden
-                className={`mx-2 mb-5 h-px flex-1 ${done ? "bg-black dark:bg-white" : "bg-gray-300"}`}
+                className={`mx-2 mb-5 h-0.5 flex-1 rounded-full ${done ? "bg-coral" : "bg-line"}`}
               />
             )}
           </li>
@@ -323,7 +327,7 @@ export function NewChildWizard({
       />
 
       <div className={step === 1 ? "flex flex-col gap-5" : "hidden"}>
-        <p className="text-sm">이름과 생년월일만 있으면 바로 시작할 수 있어요.</p>
+        <p className="text-sm text-muted">이름과 생년월일만 있으면 바로 시작할 수 있어요.</p>
         <NameAndBirthFields f={f} maxDate={maxDate} />
       </div>
       <div className={step === 2 ? "flex flex-col gap-5" : "hidden"}>
@@ -334,7 +338,7 @@ export function NewChildWizard({
           <AllergyField
             f={f}
             later={
-              <div className="flex flex-col items-start gap-1 rounded bg-gray-100 p-3 text-sm dark:bg-gray-800">
+              <div className="flex flex-col items-start gap-1 rounded-field bg-soft p-4 text-sm break-keep">
                 <span>아직 잘 모르겠다면 지금 비워 두고 나중에 채워도 돼요.</span>
                 {/* 일반 버튼으로 둔다: 제출 버튼이면 기타 칸에서 엔터를 쳤을 때
                     "저장"보다 먼저 있는 이 버튼이 눌린 것으로 처리된다 */}
@@ -349,7 +353,7 @@ export function NewChildWizard({
                     laterRef.current.value = "";
                   }}
                   disabled={pending}
-                  className="font-semibold underline disabled:opacity-40"
+                  className="min-h-11 font-bold text-coral-dark underline underline-offset-4 disabled:text-faint"
                 >
                   나중에 추가하기
                 </button>
@@ -383,12 +387,12 @@ export function NewChildWizard({
         <button
           type="button"
           onClick={() => setStep(step - 1)}
-          className="text-center text-sm underline"
+          className={buttonClass.text}
         >
           이전
         </button>
       ) : (
-        <Link href="/" className="text-center text-sm underline">
+        <Link href="/" className={buttonClass.text}>
           취소
         </Link>
       )}
@@ -434,7 +438,7 @@ export function ChildForm({
       <button type="submit" disabled={pending} className={primaryButton}>
         {pending ? "저장하는 중…" : "저장"}
       </button>
-      <Link href="/" className="text-center text-sm underline">
+      <Link href="/" className={buttonClass.text}>
         취소
       </Link>
     </form>

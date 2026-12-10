@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Card, Loading, Page, PageTitle } from "@/components/ui";
 import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/household";
 import { todayInKorea } from "@/lib/korea-date";
@@ -6,12 +7,12 @@ import { NewChildWizard } from "../child-form";
 
 export default function NewChildPage() {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold">아이 추가</h1>
-      <Suspense fallback={<p>불러오는 중…</p>}>
+    <Page>
+      <PageTitle>아이 추가</PageTitle>
+      <Suspense fallback={<Loading />}>
         <NewChildContent />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -21,6 +22,8 @@ async function NewChildContent() {
   if (!member) redirect("/start");
 
   return (
-    <NewChildWizard showAllergy={member.health_consent} maxDate={todayInKorea()} />
+    <Card>
+      <NewChildWizard showAllergy={member.health_consent} maxDate={todayInKorea()} />
+    </Card>
   );
 }

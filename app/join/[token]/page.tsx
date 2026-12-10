@@ -6,16 +6,17 @@ import { getCurrentMember } from "@/lib/household";
 import { ConsentNameForm } from "@/app/start/start-form";
 import { EmailCodeForm } from "@/app/email-code-form";
 import { joinHousehold, joinWithEmailCode } from "./actions";
+import { Card, Loading, Page, PageTitle, buttonClass } from "@/components/ui";
 import { OTHER_HOUSEHOLD } from "./messages";
 
 // 초대 링크로 들어오기 (S5). 로그인하지 않아도 열린다(proxy.ts PUBLIC_PATHS).
 export default function JoinPage(props: PageProps<"/join/[token]">) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-col gap-4 p-6">
-      <Suspense fallback={<p>불러오는 중…</p>}>
+    <Page>
+      <Suspense fallback={<Loading />}>
         <JoinContent params={props.params} />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -25,7 +26,7 @@ async function JoinContent({ params }: { params: PageProps<"/join/[token]">["par
   // 링크가 맞으면 집 만든 사람의 이름만 받는다. 집의 다른 정보는 들어온 뒤에만 보인다
   const supabase = await createClient();
   const { data: ownerName } = await supabase.rpc("invite_info", { p_token: token });
-  if (!ownerName) return <Notice title="쓸 수 없는 링크예요" body="집 구성원에게 새 링크를 받아 주세요." />;
+  if (!ownerName) return <Message title="쓸 수 없는 링크예요" body="집 구성원에게 새 링크를 받아 주세요." />;
 
   const { user, member } = await getCurrentMember();
   if (user && member) {
@@ -36,19 +37,19 @@ async function JoinContent({ params }: { params: PageProps<"/join/[token]">["par
       .single();
     // 이미 이 집 구성원이면 첫 화면으로
     if (myHousehold?.invite_token === token) redirect("/");
-    return <Notice title={OTHER_HOUSEHOLD} body="한 사람은 집 하나에만 들어갈 수 있어요." home />;
+    return <Message title={OTHER_HOUSEHOLD} body="한 사람은 집 하나에만 들어갈 수 있어요." home />;
   }
 
   // 1단계: 로그인 전이면 이메일로 본인 확인부터 (12/9 Q2: 익명 로그인 쓰지 않음)
   if (!user || user.is_anonymous) {
     return (
       <>
-        <h1 className="text-2xl font-semibold">{ownerName}의 집에 들어가요</h1>
-        <p className="text-sm">
-          먼저 이메일로 본인 확인을 해 주세요. 메일로 온 숫자 코드를 넣으면 돼요. 비밀번호는 없고, 휴대폰을
-          바꿔도 같은 이메일로 다시 들어올 수 있어요.
-        </p>
-        <EmailCodeForm action={joinWithEmailCode.bind(null, token)} />
+        <PageTitle sub="먼저 이메일로 본인 확인을 해 주세요. 메일로 온 숫자 코드를 넣으면 돼요. 비밀번호는 없고, 휴대폰을 바꿔도 같은 이메일로 다시 들어올 수 있어요.">
+          {ownerName}의 집에 들어가요
+        </PageTitle>
+        <Card>
+          <EmailCodeForm action={joinWithEmailCode.bind(null, token)} />
+        </Card>
       </>
     );
   }
@@ -56,10 +57,9 @@ async function JoinContent({ params }: { params: PageProps<"/join/[token]">["par
   // 2단계: 이메일로 로그인됨 → 동의하고 이름 넣기
   return (
     <>
-      <h1 className="text-2xl font-semibold">{ownerName}의 집에 들어가요</h1>
-      <p className="text-sm">
-        이메일 확인이 끝났어요({user.email}). 동의하고 이름을 넣으면 들어가요.
-      </p>
+      <PageTitle sub={`이메일 확인이 끝났어요(${user.email}). 동의하고 이름을 넣으면 들어가요.`}>
+        {ownerName}의 집에 들어가요
+      </PageTitle>
       <ConsentNameForm
         action={joinHousehold.bind(null, token)}
         submitLabel="들어가기"
@@ -70,16 +70,15 @@ async function JoinContent({ params }: { params: PageProps<"/join/[token]">["par
   );
 }
 
-function Notice({ title, body, home }: { title: string; body: string; home?: boolean }) {
+function Message({ title, body, home }: { title: string; body: string; home?: boolean }) {
   return (
-    <section className="flex flex-col gap-3">
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      <p>{body}</p>
+    <>
+      <PageTitle sub={body}>{title}</PageTitle>
       {home && (
-        <Link href="/" className="self-start underline">
+        <Link href="/" className={buttonClass.primary}>
           첫 화면으로
         </Link>
       )}
-    </section>
+    </>
   );
 }

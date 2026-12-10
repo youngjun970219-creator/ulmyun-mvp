@@ -16,3 +16,19 @@ export async function getCurrentMember() {
 
   return { user, member: data };
 }
+
+// 집 이름에 쓰는 사람: 집을 만든 사람의 표시 이름. 없으면 가장 먼저 들어온 사람 (invite_info와 같은 규칙)
+// "아빠"가 열어도 "엄마의 집"으로 보인다 (S37에서 고침)
+export async function getHouseholdOwnerName(householdId: string) {
+  const supabase = await createClient();
+  const [{ data: household }, { data: members }] = await Promise.all([
+    supabase.from("households").select("created_by").eq("id", householdId).single(),
+    supabase
+      .from("members")
+      .select("user_id, display_name")
+      .eq("household_id", householdId)
+      .order("joined_at"),
+  ]);
+  const owner = members?.find((m) => m.user_id === household?.created_by) ?? members?.[0];
+  return owner?.display_name ?? null;
+}

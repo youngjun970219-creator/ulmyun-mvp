@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { Card, ErrorText, Field, buttonClass, checkClass, inputClass } from "@/components/ui";
 import { createHousehold, type StartState } from "./actions";
 
 // 집 만들기(S2)
@@ -43,54 +44,54 @@ export function ConsentNameForm({
 
       {step === "consent" ? (
         <>
-          <div className="flex flex-col gap-3 rounded border p-4 text-sm">
+          <Card className="text-sm leading-relaxed break-keep">
             <section>
-              <h2 className="font-semibold">받는 것</h2>
+              <h2 className="mb-1 text-base font-bold">받는 것</h2>
               <p>
                 이메일, 표시 이름, 아이 별명·생년월일, 먹이기·기저귀·수면 같은
                 기록, 장 본 재료
               </p>
             </section>
             <section>
-              <h2 className="font-semibold">받지 않는 것</h2>
+              <h2 className="mb-1 text-base font-bold">받지 않는 것</h2>
               <p>실명, 전화번호, 주소</p>
             </section>
             <section>
-              <h2 className="font-semibold">보관 기간</h2>
+              <h2 className="mb-1 text-base font-bold">보관 기간</h2>
               <p>탈퇴하거나 요청할 때까지 보관해요. 요청하면 바로 지워요.</p>
             </section>
             <a
               href="/privacy"
               target="_blank"
               rel="noreferrer"
-              className="underline"
+              className="self-start font-semibold text-coral-dark underline underline-offset-4"
             >
               개인정보처리방침 보기
             </a>
-          </div>
+          </Card>
 
-          <label className="flex items-start gap-2">
+          <label className="flex items-start gap-3 rounded-card bg-card p-4 shadow-card break-keep">
             <input
               type="checkbox"
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
-              className="mt-1 size-5"
+              className={`${checkClass} mt-0.5`}
             />
             <span>
-              <span className="font-semibold">[필수]</span> 위 내용을 읽었고
+              <span className="font-bold text-coral-dark">[필수]</span> 위 내용을 읽었고
               동의해요.
             </span>
           </label>
 
-          <label className="flex items-start gap-2">
+          <label className="flex items-start gap-3 rounded-card bg-card p-4 text-sm leading-relaxed shadow-card break-keep">
             <input
               type="checkbox"
               checked={health}
               onChange={(e) => setHealth(e.target.checked)}
-              className="mt-1 size-5"
+              className={`${checkClass} mt-0.5`}
             />
             <span>
-              <span className="font-semibold">[선택]</span> 건강 정보를 받는 데
+              <span className="font-bold text-muted">[선택]</span> 건강 정보를 받는 데
               동의해요. 알레르기, 투약, 체온, 성장, 기저귀(사진 포함) 기록이
               여기에 들어가요. 동의하지 않으면 그 기록만 쓸 수 없어요.
             </span>
@@ -100,18 +101,14 @@ export function ConsentNameForm({
             type="button"
             disabled={!consent}
             onClick={() => setStep("name")}
-            className="rounded bg-black px-4 py-3 text-lg text-white disabled:opacity-40 dark:bg-white dark:text-black"
+            className={buttonClass.primary}
           >
             다음
           </button>
         </>
       ) : (
         <>
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold">표시 이름</span>
-            <span className="text-sm">
-              집 사람들에게 보이는 이름이에요. 예: {nameExample}
-            </span>
+          <Field label="표시 이름" hint={`집 사람들에게 보이는 이름이에요. 예: ${nameExample}`}>
             <input
               name="display_name"
               type="text"
@@ -119,27 +116,23 @@ export function ConsentNameForm({
               maxLength={20}
               autoFocus
               autoComplete="off"
-              className="rounded border px-3 py-3 text-lg"
+              className={inputClass}
             />
-          </label>
+          </Field>
 
-          {state.status === "error" && (
-            <p role="alert" className="text-sm text-red-600">
-              {state.message}
-            </p>
-          )}
+          {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
 
           <button
             type="submit"
             disabled={pending}
-            className="rounded bg-black px-4 py-3 text-lg text-white disabled:opacity-40 dark:bg-white dark:text-black"
+            className={buttonClass.primary}
           >
             {pending ? pendingLabel : submitLabel}
           </button>
           <button
             type="button"
             onClick={() => setStep("consent")}
-            className="text-sm underline"
+            className={buttonClass.text}
           >
             이전으로
           </button>

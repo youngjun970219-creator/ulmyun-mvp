@@ -1,22 +1,19 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentMember } from "@/lib/household";
+import { getCurrentMember, getHouseholdOwnerName } from "@/lib/household";
+import { Card, Loading, Page, PageTitle } from "@/components/ui";
 import { InviteLink } from "./invite-link";
 
 // 집 구성원과 초대 링크 (S4)
 export default function HouseholdPage() {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-col gap-4 p-6">
-      <Link href="/" className="self-start text-sm underline">
-        ← 첫 화면
-      </Link>
-      <Suspense fallback={<p>불러오는 중…</p>}>
+    <Page withTabs>
+      <Suspense fallback={<Loading />}>
         <HouseholdContent />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -34,7 +31,7 @@ async function HouseholdContent() {
   if (!member) redirect("/start");
 
   const supabase = await createClient();
-  const [{ data: household }, { data: members }] = await Promise.all([
+  const [{ data: household }, { data: members }, ownerName] = await Promise.all([
     supabase
       .from("households")
       .select("invite_token")
@@ -45,6 +42,7 @@ async function HouseholdContent() {
       .select("user_id, display_name, joined_at")
       .eq("household_id", member.household_id)
       .order("joined_at"),
+    getHouseholdOwnerName(member.household_id),
   ]);
 
   // 링크 앞부분은 지금 열린 주소(로컬이면 localhost, 배포면 Vercel 주소)를 그대로 쓴다
@@ -56,29 +54,43 @@ async function HouseholdContent() {
 
   return (
     <>
-      {/* 첫 화면 맨 위("엄마의 집")와 같은 이름 */}
-      <h1 className="text-2xl font-semibold">{member.display_name}의 집</h1>
-      <section className="flex flex-col gap-2 rounded border p-4">
-        <h2 className="text-lg font-semibold">구성원</h2>
-        <ul className="flex flex-col gap-1">
+      {/* 첫 화면 맨 위와 같은 이름: 집을 만든 사람 기준 */}
+      <PageTitle sub="함께 아이를 돌보는 사람들이에요.">
+        {ownerName ?? member.display_name}의 집
+      </PageTitle>
+      <Card title={`구성원 ${(members ?? []).length}명`}>
+        <ul className="flex flex-col">
           {(members ?? []).map((m) => (
-            <li key={m.user_id} className="flex justify-between gap-2">
-              <span>
-                {m.display_name}
-                {m.user_id === user.id && " (나)"}
+            <li
+              key={m.user_id}
+              className="flex items-center justify-between gap-3 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0"
+            >
+              <span className="flex items-center gap-3">
+                <span
+                  aria-hidden
+                  className="flex size-10 items-center justify-center rounded-full bg-coral-soft font-bold text-coral-dark"
+                >
+                  {m.display_name.slice(0, 1)}
+                </span>
+                <span className="font-semibold">
+                  {m.display_name}
+                  {m.user_id === user.id && <span className="ml-1 text-sm text-muted">(나)</span>}
+                </span>
               </span>
-              <span className="text-sm text-gray-500">
+              <span className="text-sm text-muted">
                 {joinedDate.format(new Date(m.joined_at))} 들어옴
               </span>
             </li>
           ))}
         </ul>
-      </section>
+      </Card>
 
       {link ? (
         <InviteLink link={link} />
       ) : (
-        <p role="alert">초대 링크를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</p>
+        <p role="alert" className="text-danger">
+          초대 링크를 불러오지 못했어요. 잠시 후 다시 열어 주세요.
+        </p>
       )}
     </>
   );

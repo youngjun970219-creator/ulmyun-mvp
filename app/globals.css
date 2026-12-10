@@ -1,26 +1,36 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* 울면출동 디자인 기본 (S37, 12/10)
+   밝은 화면만 쓴다. 따뜻한 크림 배경 + 흰 카드 + 코랄 강조.
+   색·글꼴은 여기 한 곳에서만 정하고, 화면은 bg-cream / text-ink / bg-coral 같은 이름으로 쓴다. */
+@theme {
+  --color-cream: #faf6f1; /* 화면 배경 */
+  --color-card: #ffffff; /* 카드 */
+  --color-line: #efe8df; /* 테두리·구분선 */
+  --color-soft: #f4eee6; /* 옅은 상자(안내, 진행 중 단계) */
+  --color-ink: #1f1d1b; /* 본문 글자 */
+  --color-muted: #8a8580; /* 보조 글자 */
+  --color-faint: #b9b3ac; /* 비활성 글자·아이콘 */
+  --color-coral: #ee6f57; /* 강조(주 버튼, 선택된 것) */
+  --color-coral-dark: #d9583f; /* 주 버튼을 누를 때 */
+  --color-coral-soft: #fdebe6; /* 코랄 옅은 배경 */
+  --color-danger: #d93b3b; /* 오류 글자 */
+
+  --font-sans: var(--font-pretendard), system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+
+  --radius-card: 1.25rem; /* 20px, 레퍼런스 카드 */
+  --radius-field: 0.875rem; /* 14px, 입력 칸·버튼 */
+
+  --shadow-card: 0 2px 12px rgb(60 40 20 / 0.06);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
 }
