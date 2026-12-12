@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { ChevronRight, CookingPot, Plus, Refrigerator } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
@@ -16,6 +17,7 @@ import { SavedToast } from "@/app/saved-toast";
 import { ChildHome } from "./child-picker";
 import { ChildCard } from "./child-card";
 import { childPhotoUrl } from "@/lib/child-photo";
+import { madeOnText } from "@/lib/prepared-foods";
 
 // 홈 "오늘" (S40, docs/11 3장): 아이 바꾸기(사진 · 별명 ▾, 12/13 날짜 위로) → 머리(날짜 · "오늘") → 아이 카드(사진 · 별명 · D+ · 개월 · 상태 배지 · 상태 4칸 · 기록 버튼)
 // 준비된 이유식 카드는 S43, 상태 칸을 채우는 기록은 S14부터
@@ -58,7 +60,7 @@ async function HomeContent() {
   if (!member) redirect("/start");
 
   const supabase = await createClient();
-  const [{ data: children }, cookieStore] = await Promise.all([
+  const [{ data: children }, { data: foods }, cookieStore] = await Promise.all([
     supabase
       .from("children")
       .select(
@@ -67,8 +69,30 @@ async function HomeContent() {
       .eq("household_id", member.household_id)
       .is("deleted_at", null)
       .order("created_at"),
+    // 준비된 이유식 공용 목록 (S14, Q7): 0개는 빠진다
+    supabase
+      .from("prepared_foods")
+      .select("id, name, count, made_on")
+      .eq("household_id", member.household_id)
+      .is("deleted_at", null)
+      .gt("count", 0)
+      .order("made_on", { ascending: false })
+      .order("created_at", { ascending: false })
+      .returns<FoodRow[]>(),
     cookies(),
   ]);
+
+  // 테스트 숫자 (S14). 화면을 보낸 뒤에 남긴다. 로그인 정보는 위에서 만든 연결을 그대로 쓴다
+  after(async () => {
+    await supabase.rpc("log_event", {
+      event_name: "home_opened",
+      event_props: {
+        children: children?.length ?? 0,
+        foods: foods?.length ?? 0,
+      },
+    });
+  });
+  const foodCard = <PreparedFoodsCard foods={foods ?? []} />;
 
   const today = todayInKorea();
 
@@ -86,6 +110,7 @@ async function HomeContent() {
             아이 추가
           </Link>
         </Card>
+        {foodCard}
       </>
     );
   }
@@ -124,24 +149,7 @@ async function HomeContent() {
           ]),
         )}
       />
-      {/* 준비된 이유식 입구 (S12, S9와 같은 방식): S43 준비된 이유식 카드가 생기면 카드로 바뀐다 */}
-      <Link
-        href="/foods"
-        className="flex min-h-16 items-center gap-3 rounded-card bg-card px-5 shadow-card active:bg-soft"
-      >
-        <CookingPot aria-hidden size={24} className="text-coral" />
-        <span className="flex-1 text-lg font-bold">준비된 이유식</span>
-        <ChevronRight aria-hidden size={22} className="text-muted" />
-      </Link>
-      {/* 냉장고 입구 (S9, 12/13 사용자 결정): S43 준비된 이유식 카드가 생기면 그 안 "냉장고 ›"로 옮긴다 */}
-      <Link
-        href="/ingredients"
-        className="flex min-h-16 items-center gap-3 rounded-card bg-card px-5 shadow-card active:bg-soft"
-      >
-        <Refrigerator aria-hidden size={24} className="text-coral" />
-        <span className="flex-1 text-lg font-bold">냉장고</span>
-        <ChevronRight aria-hidden size={22} className="text-muted" />
-      </Link>
+      {foodCard}
     </>
   );
 }
@@ -194,5 +202,71 @@ function ChildPanel({
         )
       }
     />
+  );
+}
+
+type FoodRow = { id: string; name: string; count: number; made_on: string };
+
+// 홈 준비된 이유식 카드 (S14 읽기, 11 3-3). 줄마다 이름 · 남은 N개 · 만든 날.
+// [먹였어요] · "다 먹었어요" · 이유식 안 먹는 아이 안내는 S43에서 더한다. 보관 기한 경고 없음 (Q7)
+function PreparedFoodsCard({ foods }: { foods: FoodRow[] }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-card bg-card p-5 shadow-card">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-bold">
+          <CookingPot aria-hidden size={22} className="text-coral" />
+          준비된 이유식
+        </h2>
+        <Link
+          href="/foods"
+          className="-mr-2 flex min-h-11 items-center px-2 text-sm font-semibold text-muted active:text-ink"
+        >
+          전체 보기
+          <ChevronRight aria-hidden size={18} />
+        </Link>
+      </div>
+
+      {foods.length === 0 ? (
+        <p className="py-2 text-muted">아직 준비된 이유식이 없어요</p>
+      ) : (
+        <ul className="flex flex-col">
+          {foods.map((food) => (
+            <li
+              key={food.id}
+              className="flex min-h-14 items-center gap-3 border-t border-line py-2 first:border-t-0"
+            >
+              <span className="min-w-0 flex-1 truncate text-lg font-bold">
+                {food.name}
+              </span>
+              <span className="shrink-0 text-sm text-muted">
+                {madeOnText(food.made_on)} 만듦
+              </span>
+              <span className="shrink-0 text-lg font-bold tabular-nums">
+                남은 {food.count}개
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* 아래 링크: 냉장고(S9) · 만든 이유식 남기기(S12). 오늘의 추천은 S11 전까지 숨김 */}
+      <div className="grid grid-cols-2 gap-2">
+        <Link
+          href="/ingredients"
+          className="flex min-h-12 items-center justify-center gap-1 rounded-field bg-soft text-sm font-semibold active:bg-line"
+        >
+          <Refrigerator aria-hidden size={18} className="text-coral" />
+          냉장고
+          <ChevronRight aria-hidden size={16} className="text-muted" />
+        </Link>
+        <Link
+          href="/foods/new"
+          className="flex min-h-12 items-center justify-center gap-1 rounded-field bg-soft text-sm font-semibold active:bg-line"
+        >
+          <Plus aria-hidden size={18} className="text-coral" />
+          만든 이유식
+        </Link>
+      </div>
+    </section>
   );
 }

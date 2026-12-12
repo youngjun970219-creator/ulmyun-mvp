@@ -181,7 +181,7 @@ export function ChildCard({
   );
 }
 
-// 먹이기 작은 글씨: "분유 160ml · 오늘 3회 480ml" / 이유식·밥·간식은 메뉴 이름
+// 먹이기 작은 글씨: "분유 160ml · 아빠 · 오늘 3회 480ml" / 이유식·밥·간식은 메뉴 이름. 남긴 사람은 S14
 function feedText(feed: NonNullable<ChildStatus["feed"]>) {
   const name =
     feed.kind === "formula" && feed.ml
@@ -190,7 +190,8 @@ function feedText(feed: NonNullable<ChildStatus["feed"]>) {
   const today = feed.todayCount
     ? ` · 오늘 ${feed.todayCount}회${feed.todayMl ? ` ${feed.todayMl}ml` : ""}`
     : "";
-  return `${name}${today}`;
+  const by = feed.by ? ` · ${feed.by}` : "";
+  return `${name}${by}${today}`;
 }
 
 function StatusCell({

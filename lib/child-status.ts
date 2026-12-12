@@ -2,10 +2,16 @@ import { createClient } from "@/lib/supabase/server";
 import { todayInKorea } from "@/lib/korea-date";
 
 // 아이 카드 상태 4칸·배지에 쓰는 읽기 (S40에서 먼저 만들고 S14가 그대로 쓴다)
-// 기록 표(records)는 S14에서 만든다. 표가 아직 없으면 모든 아이를 "기록 없음"으로 돌려준다.
+// 기록 표(records)는 S14에서 만들었다. 읽지 못하면 모든 아이를 "기록 없음"으로 돌려준다.
 // 기록에 있는 사실만 담는다: "깨어 있음"처럼 기록에 없는 상태는 만들지 않는다 (C10)
 
-export const FEED_KINDS = ["breast", "formula", "puree", "meal", "snack"] as const;
+export const FEED_KINDS = [
+  "breast",
+  "formula",
+  "puree",
+  "meal",
+  "snack",
+] as const;
 type FeedKind = (typeof FEED_KINDS)[number];
 
 export type ChildStatus = {
@@ -15,15 +21,26 @@ export type ChildStatus = {
     endedAt: string | null; // 모유·분유가 진행 중이면 비어 있다
     ml: number | null;
     menu: string | null;
+    /** 남긴 사람 이름 (S14) */
+    by: string | null;
     todayCount: number;
     todayMl: number;
   } | null;
   diaper: { at: string; type: "pee" | "poo" | "both" | null } | null;
-  sleep: { startedAt: string; endedAt: string | null; todayMinutes: number } | null;
+  sleep: {
+    startedAt: string;
+    endedAt: string | null;
+    todayMinutes: number;
+  } | null;
   medicine: { at: string; name: string | null; isToday: boolean } | null;
 };
 
-export const EMPTY_STATUS: ChildStatus = { feed: null, diaper: null, sleep: null, medicine: null };
+export const EMPTY_STATUS: ChildStatus = {
+  feed: null,
+  diaper: null,
+  sleep: null,
+  medicine: null,
+};
 
 type RecordRow = {
   child_id: string;
@@ -32,9 +49,11 @@ type RecordRow = {
   ended_at: string | null;
   menu: string | null;
   detail: Record<string, unknown> | null;
+  created_by: string;
 };
 
-const COLUMNS = "child_id, kind, started_at, ended_at, menu, detail";
+const COLUMNS =
+  "child_id, kind, started_at, ended_at, menu, detail, created_by";
 
 // 한국 시간 오늘 0시
 function startOfTodayInKorea() {
@@ -69,7 +88,7 @@ export async function getChildrenStatus(
   ];
   const todayStart = startOfTodayInKorea();
 
-  const [lastRows, todayRows] = await Promise.all([
+  const [lastRows, todayRows, { data: members }] = await Promise.all([
     Promise.all(
       childIds.flatMap((childId) =>
         groups.map(async ([group, kinds]) => {
@@ -88,10 +107,19 @@ export async function getChildrenStatus(
       .in("kind", [...FEED_KINDS, "sleep", "medicine"])
       .gte("started_at", todayStart.toISOString())
       .returns<RecordRow[]>(),
+    supabase
+      .from("members")
+      .select("user_id, display_name")
+      .eq("household_id", householdId)
+      .returns<{ user_id: string; display_name: string }[]>(),
   ]);
+  const nameOf = new Map(
+    (members ?? []).map((m) => [m.user_id, m.display_name]),
+  );
 
   // 표가 아직 없거나(S14 전) 읽지 못하면 "기록 없음"으로 둔다
-  if (lastRows.some((r) => r.error) || todayRows.error) return { statuses: result, now };
+  if (lastRows.some((r) => r.error) || todayRows.error)
+    return { statuses: result, now };
 
   const today = todayRows.data ?? [];
 
@@ -102,16 +130,21 @@ export async function getChildrenStatus(
     const detail = row.detail ?? {};
 
     if (group === "feed") {
-      const feeds = mine.filter((r) => (FEED_KINDS as readonly string[]).includes(r.kind));
+      const feeds = mine.filter((r) =>
+        (FEED_KINDS as readonly string[]).includes(r.kind),
+      );
       status.feed = {
         kind: row.kind as FeedKind,
         startedAt: row.started_at,
         endedAt: row.ended_at,
         ml: typeof detail.ml === "number" ? detail.ml : null,
         menu: row.menu,
+        by: nameOf.get(row.created_by) ?? null,
         todayCount: feeds.length,
         todayMl: feeds.reduce(
-          (sum, r) => sum + (typeof r.detail?.ml === "number" ? (r.detail.ml as number) : 0),
+          (sum, r) =>
+            sum +
+            (typeof r.detail?.ml === "number" ? (r.detail.ml as number) : 0),
           0,
         ),
       };
@@ -126,11 +159,18 @@ export async function getChildrenStatus(
       const todayMinutes = mine
         .filter((r) => r.kind === "sleep")
         .reduce((sum, r) => {
-          const start = Math.max(new Date(r.started_at).getTime(), todayStart.getTime());
+          const start = Math.max(
+            new Date(r.started_at).getTime(),
+            todayStart.getTime(),
+          );
           const end = r.ended_at ? new Date(r.ended_at).getTime() : now;
           return sum + Math.max(0, Math.floor((end - start) / 60000));
         }, 0);
-      status.sleep = { startedAt: row.started_at, endedAt: row.ended_at, todayMinutes };
+      status.sleep = {
+        startedAt: row.started_at,
+        endedAt: row.ended_at,
+        todayMinutes,
+      };
     } else if (group === "medicine") {
       status.medicine = {
         at: row.started_at,
