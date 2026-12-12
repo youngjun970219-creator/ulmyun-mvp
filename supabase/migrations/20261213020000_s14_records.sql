@@ -97,3 +97,11 @@ create policy records_select on public.records
 
 revoke all on public.records from anon, authenticated;
 grant select on public.records to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S14, 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s14`로 적용한다.
+-- 주의: 기록이 모두 지워진다. S15부터 기록이 쌓이므로 그 뒤에는 꼭 먼저 백업한다
+-- ─────────────────────────────────────────────────────────────
+-- drop table if exists public.records;
+-- drop function if exists public.records_guard();

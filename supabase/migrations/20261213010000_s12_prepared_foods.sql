@@ -88,3 +88,12 @@ $$;
 
 revoke all on function public.change_prepared_food_count(uuid, integer) from public, anon;
 grant execute on function public.change_prepared_food_count(uuid, integer) to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S12, 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s12`로 적용한다.
+-- 주의: 준비된 이유식이 모두 지워진다. records(S14)가 이 표를 가리키므로 S14를 먼저 되돌린다
+-- ─────────────────────────────────────────────────────────────
+-- drop function if exists public.change_prepared_food_count(uuid, integer);
+-- drop table if exists public.prepared_foods;
+-- drop function if exists public.prepared_foods_guard();

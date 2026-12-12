@@ -41,3 +41,10 @@ $$;
 
 revoke all on function public.rotate_invite_token() from public, anon;
 grant execute on function public.rotate_invite_token() to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S4, 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s4`로 적용한다.
+-- 주의: 초대 링크 새로 만들기만 없어진다. 링크 칸(invite_token)은 S2 표에 있어 그대로 남는다
+-- ─────────────────────────────────────────────────────────────
+-- drop function if exists public.rotate_invite_token();

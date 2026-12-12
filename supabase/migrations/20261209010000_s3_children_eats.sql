@@ -11,3 +11,11 @@ alter table public.children
 -- 같은 집 구성원이 넣고 고칠 수 있는 칸에 eats를 더한다
 grant insert (eats) on public.children to authenticated;
 grant update (eats) on public.children to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S3 (먹는 것), 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s3`로 적용한다.
+-- 주의: 아이마다 적은 "지금 먹는 것"이 지워진다
+-- ─────────────────────────────────────────────────────────────
+-- revoke insert (eats) on public.children from authenticated;
+-- alter table public.children drop column if exists eats;

@@ -91,3 +91,11 @@ grant insert (household_id, nickname, birth_date, allergy_status, allergies, all
   on public.children to authenticated;
 grant update (nickname, birth_date, allergy_status, allergies, allergy_other)
   on public.children to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S3, 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s3`로 적용한다.
+-- 주의: 아이 정보가 모두 지워진다. S3 칼럼 추가(eats)·S36·S9 뒤 슬라이스를 먼저 되돌린다
+-- ─────────────────────────────────────────────────────────────
+-- drop table if exists public.children;
+-- drop function if exists public.children_guard();

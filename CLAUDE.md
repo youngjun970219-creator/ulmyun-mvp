@@ -27,12 +27,20 @@ Claude는 작업을 시작하기 전에 이 파일을 먼저 읽어요.
 - docs/03_domain-story.md 도메인 스토리
 - docs/04_prd.md PRD
 - docs/05_feature-check.md 기능 검증표
-- docs/decisions.md 구현 전 결정 목록 (Q1~Q46)
+- docs/decisions.md 구현 전 결정 목록 (Q1~Q47)
 - docs/07_child-meal-profile-reco.md 아이 추가·맞춤 이유식 추천 보완 (12/9)
 - docs/08_home-child-header.md 첫 화면 머리·아이 선택 시트 (12/9, 탭·머리는 11로 바뀜)
 - docs/09_reference-app-ia-flow.md 레퍼런스 앱 영상 분석 IA·플로우 (12/11)
 - docs/10_reference-vs-our-plan.md 레퍼런스와 우리 기획 비교·충돌 목록 (12/11)
 - docs/11_ia-v2.md **지금 기준 화면 구조**: 레퍼런스 방식 하단 탭·홈·기록 시트·이유식·병원·설정 (12/11)
+- docs/12_slice-checklist.md **슬라이스 점검표**: 시작 전·끝낼 때 지킬 것, 기준 6가지, 상태 표시 (12/13)
+- docs/13_slice-commits.md 슬라이스별 커밋·표식·마이그레이션 되돌리기 표 (12/13)
+
+### 슬라이스를 만들 때 (12/13 사용자 결정)
+- 슬라이스를 시작하기 전과 끝내기 전에 docs/12_slice-checklist.md를 처음부터 끝까지 따른다
+- 코드·SQL을 쓰기 전에 무엇을 만들지 먼저 말한다. slices.md에 없는 화면 변경은 만들기 전에 묻는다
+- 완료 조건을 모두 확인했을 때만 [O], 일부만 확인했으면 [△]
+- 슬라이스당 커밋 하나 + 표식 slice/S번호, 마이그레이션 끝에 되돌리기 SQL
 
 ## 내 서비스: 울면출동 (이유식 준비·육아 기록 인계)
 

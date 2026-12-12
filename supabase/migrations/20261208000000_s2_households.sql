@@ -184,3 +184,15 @@ $$;
 
 revoke all on function public.create_household(text, boolean) from public, anon;
 grant execute on function public.create_household(text, boolean) to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S2, 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s2`로 적용한다.
+-- 주의: 집·구성원·이벤트가 모두 지워진다. 뒤 슬라이스(S3~)를 먼저 되돌린 뒤에만 쓴다
+-- ─────────────────────────────────────────────────────────────
+-- drop function if exists public.create_household(text, boolean);
+-- drop function if exists public.log_event(text, jsonb);
+-- drop table if exists public.events;
+-- drop table if exists public.members;
+-- drop table if exists public.households;
+-- drop function if exists public.is_member(uuid);

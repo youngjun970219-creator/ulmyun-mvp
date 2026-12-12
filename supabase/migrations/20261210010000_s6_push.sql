@@ -108,3 +108,13 @@ $$;
 
 revoke all on function public.remove_push_subscription(text) from public, anon;
 grant execute on function public.remove_push_subscription(text) to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S6, 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s6`로 적용한다.
+-- 주의: 알림 구독이 모두 지워진다. 알림을 쓰는 뒤 슬라이스(S12~)의 알림이 조용히 멈춘다
+-- ─────────────────────────────────────────────────────────────
+-- drop function if exists public.remove_push_subscription(text);
+-- drop function if exists public.household_push_targets();
+-- drop function if exists public.save_push_subscription(text, text, text, text);
+-- drop table if exists public.push_subscriptions;

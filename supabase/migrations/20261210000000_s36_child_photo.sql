@@ -65,3 +65,17 @@ create policy child_photos_insert on storage.objects
 create policy child_photos_delete on storage.objects
   for delete to authenticated
   using (bucket_id = 'child-photos' and public.child_photo_folder_ok(name));
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S36, 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s36`로 적용한다.
+-- 주의: 사진 경로가 지워진다. 저장소 안 사진 파일은 SQL로 지울 수 없어 Supabase Storage 화면(또는 앱)에서 먼저 비운다
+-- ─────────────────────────────────────────────────────────────
+-- drop policy if exists child_photos_select on storage.objects;
+-- drop policy if exists child_photos_insert on storage.objects;
+-- drop policy if exists child_photos_delete on storage.objects;
+-- drop function if exists public.child_photo_folder_ok(text);
+-- 저장소(child-photos)는 비운 뒤 Storage 화면에서 지운다
+-- revoke update (photo_path) on public.children from authenticated;
+-- alter table public.children drop constraint if exists children_photo_path_check;
+-- alter table public.children drop column if exists photo_path;

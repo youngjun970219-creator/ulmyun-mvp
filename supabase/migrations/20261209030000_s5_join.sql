@@ -91,3 +91,11 @@ $$;
 
 revoke all on function public.join_household(text, text, boolean) from public, anon;
 grant execute on function public.join_household(text, text, boolean) to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S5, 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s5`로 적용한다.
+-- 주의: 초대 링크로 들어오기가 막힌다. 이미 들어온 구성원은 남는다
+-- ─────────────────────────────────────────────────────────────
+-- drop function if exists public.join_household(text, text, boolean);
+-- drop function if exists public.invite_info(text);

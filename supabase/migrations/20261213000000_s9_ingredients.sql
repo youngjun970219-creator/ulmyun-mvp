@@ -112,3 +112,12 @@ revoke all on function public.add_ingredient(text, numeric, text) from public, a
 revoke all on function public.change_ingredient_quantity(uuid, numeric) from public, anon;
 grant execute on function public.add_ingredient(text, numeric, text) to authenticated;
 grant execute on function public.change_ingredient_quantity(uuid, numeric) to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 되돌리기 (S9, 12/13 점검표 docs/12_slice-checklist.md 5장)
+-- 쓰는 법: 아래 주석을 풀어 새 마이그레이션 `…_revert_s9`로 적용한다.
+-- 주의: 냉장고 재료가 모두 지워진다
+-- ─────────────────────────────────────────────────────────────
+-- drop function if exists public.change_ingredient_quantity(uuid, numeric);
+-- drop function if exists public.add_ingredient(text, numeric, text);
+-- drop table if exists public.ingredients;
