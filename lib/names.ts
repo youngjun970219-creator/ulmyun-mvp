@@ -13,3 +13,10 @@ export function withAnd(name: string) {
   if (code < 0xac00 || code > 0xd7a3) return `${name}와(과)`;
   return (code - 0xac00) % 28 === 0 ? `${name}와` : `${name}과`;
 }
+
+// "~이/가": 엄마 → 엄마가, 할머니 → 할머니가, 선생님 → 선생님이. 한글로 끝나지 않으면 "이(가)"
+export function withSubject(name: string) {
+  const code = name.charCodeAt(name.length - 1);
+  if (code < 0xac00 || code > 0xd7a3) return `${name}이(가)`;
+  return (code - 0xac00) % 28 === 0 ? `${name}가` : `${name}이`;
+}

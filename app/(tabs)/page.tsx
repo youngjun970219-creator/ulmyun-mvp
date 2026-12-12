@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ChevronRight, Plus, Refrigerator } from "lucide-react";
+import { ChevronRight, CookingPot, Plus, Refrigerator } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { allergyText } from "@/lib/allergens";
@@ -124,6 +124,15 @@ async function HomeContent() {
           ]),
         )}
       />
+      {/* 준비된 이유식 입구 (S12, S9와 같은 방식): S43 준비된 이유식 카드가 생기면 카드로 바뀐다 */}
+      <Link
+        href="/foods"
+        className="flex min-h-16 items-center gap-3 rounded-card bg-card px-5 shadow-card active:bg-soft"
+      >
+        <CookingPot aria-hidden size={24} className="text-coral" />
+        <span className="flex-1 text-lg font-bold">준비된 이유식</span>
+        <ChevronRight aria-hidden size={22} className="text-muted" />
+      </Link>
       {/* 냉장고 입구 (S9, 12/13 사용자 결정): S43 준비된 이유식 카드가 생기면 그 안 "냉장고 ›"로 옮긴다 */}
       <Link
         href="/ingredients"
