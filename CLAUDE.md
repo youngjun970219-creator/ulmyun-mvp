@@ -27,7 +27,7 @@ Claude는 작업을 시작하기 전에 이 파일을 먼저 읽어요.
 - docs/03_domain-story.md 도메인 스토리
 - docs/04_prd.md PRD
 - docs/05_feature-check.md 기능 검증표
-- docs/decisions.md 구현 전 결정 목록 (Q1~Q35)
+- docs/decisions.md 구현 전 결정 목록 (Q1~Q46)
 - docs/07_child-meal-profile-reco.md 아이 추가·맞춤 이유식 추천 보완 (12/9)
 - docs/08_home-child-header.md 첫 화면 머리·아이 선택 시트 (12/9, 탭·머리는 11로 바뀜)
 - docs/09_reference-app-ia-flow.md 레퍼런스 앱 영상 분석 IA·플로우 (12/11)
