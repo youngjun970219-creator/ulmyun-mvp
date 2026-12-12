@@ -6,6 +6,7 @@ import { Sheet } from "@/components/sheet";
 import { ErrorText, buttonClass } from "@/components/ui";
 import { CHILD_PHOTO_SIZE } from "@/lib/child-photo";
 import { removeChildPhoto, setChildPhoto } from "./photo-actions";
+import { ChildAvatar } from "./child-avatar";
 
 // 고른 사진을 가운데 정사각형으로 잘라 한 변 512px JPEG로 줄인다 (휴대폰 안에서. 원본은 보내지 않는다)
 async function squareJpeg(file: File) {
@@ -94,33 +95,51 @@ export function PhotoBox({
   childId,
   nickname,
   photoUrl,
+  variant = "box",
 }: {
   childId: string;
   nickname: string;
   photoUrl: string | null;
+  /** box: 네모 사진 상자(S36) / avatar: 홈 아이 카드의 동그라미 + 카메라 배지(S40) */
+  variant?: "box" | "avatar";
 }) {
   const photo = usePhoto(childId);
   const [menu, setMenu] = useState<"closed" | "open" | "confirm">("closed");
 
   return (
-    <div className="flex shrink-0 flex-col items-end gap-1">
+    <div className={`flex shrink-0 flex-col gap-1 ${variant === "box" ? "items-end" : "items-start"}`}>
       <button
         type="button"
         onClick={() => (photoUrl ? setMenu("open") : photo.pick())}
         disabled={photo.pending}
         aria-label={photoUrl ? `${nickname} 사진 바꾸기·지우기` : `${nickname} 사진 넣기`}
-        className={`relative flex size-22 items-center justify-center overflow-hidden rounded-card ${
-          photoUrl ? "bg-soft shadow-card" : "border-2 border-dashed border-faint text-faint active:bg-soft"
-        }`}
+        className={
+          variant === "avatar"
+            ? "relative flex size-16 shrink-0 items-center justify-center rounded-full active:opacity-80"
+            : `relative flex size-22 items-center justify-center overflow-hidden rounded-card ${
+                photoUrl ? "bg-soft shadow-card" : "border-2 border-dashed border-faint text-faint active:bg-soft"
+              }`
+        }
       >
-        {photoUrl ? (
+        {variant === "avatar" ? (
+          <>
+            <ChildAvatar size={64} photoUrl={photoUrl} />
+            <span className="absolute -right-0.5 -bottom-0.5 flex size-6 items-center justify-center rounded-full border-2 border-card bg-ink text-white">
+              <Camera aria-hidden size={12} strokeWidth={2.4} />
+            </span>
+          </>
+        ) : photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photoUrl} alt="" className="size-full object-cover" />
         ) : (
           <Plus aria-hidden size={30} />
         )}
         {photo.pending && (
-          <span className="absolute inset-0 flex items-center justify-center bg-card/80 text-xs font-semibold text-muted">
+          <span
+            className={`absolute inset-0 flex items-center justify-center bg-card/80 text-xs font-semibold text-muted ${
+              variant === "avatar" ? "rounded-full" : ""
+            }`}
+          >
             저장 중…
           </span>
         )}

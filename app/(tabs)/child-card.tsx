@@ -1,0 +1,191 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import { Droplets, Milk, Moon, Pill, Ruler, type LucideIcon } from "lucide-react";
+import { PhotoBox } from "@/app/children/photo-picker";
+import type { ChildStatus } from "@/lib/child-status";
+import { agoText, durationText, elapsedText, sinceText } from "@/lib/elapsed";
+import { ChildNameButton } from "./child-picker";
+
+// 홈 아이 카드 (S40, docs/11 3-2). 넘겨받는 사람이 묻지 않고 본다 (지킬 것 1)
+// - 기록에 있는 사실만 쓴다. 기록이 없으면 "아직 없어요", 잠 기록이 없으면 배지를 숨긴다 (C10)
+// - 지난 시간만 보여 준다. "다음 ~", 경고 색 없음 (지킬 것 3)
+// - 지난 시간은 1분마다 화면에서 다시 센다(서버를 다시 부르지 않음)
+
+const FEED_LABEL: Record<string, string> = {
+  breast: "모유",
+  formula: "분유",
+  puree: "이유식",
+  meal: "밥",
+  snack: "간식",
+};
+const DIAPER_LABEL = { pee: "소변", poo: "대변", both: "소변·대변" } as const;
+
+// 기록 버튼: S41a 전까지 수유·잠·기저귀는 /record "곧 열려요", 성장은 S24 전까지 /growth "곧 열려요" (12/11 사용자 결정, Q36과 같게)
+const RECORD_BUTTONS: { label: string; href: string; icon: LucideIcon }[] = [
+  { label: "수유", href: "/record", icon: Milk },
+  { label: "잠", href: "/record", icon: Moon },
+  { label: "기저귀", href: "/record", icon: Droplets },
+  { label: "성장", href: "/growth", icon: Ruler },
+];
+
+// 서버가 그린 시각에서 시작해, 화면이 뜬 뒤 1분마다 지금 시각으로 다시 그린다
+function useNow(serverNow: number) {
+  const [now, setNow] = useState(serverNow);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const id = setInterval(tick, 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+export function ChildCard({
+  childId,
+  nickname,
+  photoUrl,
+  ageLine,
+  allergies,
+  eatsPrompt,
+  status,
+  serverNow,
+}: {
+  childId: string;
+  nickname: string;
+  photoUrl: string | null;
+  /** "D+576 · 18개월" */
+  ageLine: string;
+  allergies: string | null;
+  /** 지금 먹는 것이 비어 있으면 묻는 안내(Q25) */
+  eatsPrompt: ReactNode;
+  status: ChildStatus;
+  serverNow: number;
+}) {
+  const now = useNow(serverNow);
+  const { feed, diaper, sleep, medicine } = status;
+  const feeding = feed && !feed.endedAt && (feed.kind === "breast" || feed.kind === "formula");
+
+  // 상태 배지: 진행 중인 잠 → 진행 중인 수유 → 마지막 잠이 끝난 뒤. 그 밖에는 숨긴다
+  const badge =
+    sleep && !sleep.endedAt
+      ? `자는 중 · ${sinceText(sleep.startedAt, now)}`
+      : feeding
+        ? `수유 중 · ${sinceText(feed.startedAt, now)}`
+        : sleep?.endedAt
+          ? `깬 지 ${elapsedText(sleep.endedAt, now)}`
+          : null;
+
+  return (
+    <section className="flex flex-col gap-4 rounded-card bg-card p-5 shadow-card">
+      {/* 맨 윗줄: 사진 · 별명 ▾ · D+ · 개월, 오른쪽 위 상태 배지 */}
+      <div className="flex items-start gap-3">
+        <PhotoBox childId={childId} nickname={nickname} photoUrl={photoUrl} variant="avatar" />
+        <div className="flex min-w-0 flex-1 flex-col pt-1">
+          <ChildNameButton nickname={nickname} />
+          <p className="text-sm font-medium text-muted">{ageLine}</p>
+        </div>
+        {badge && (
+          <span className="mt-1 shrink-0 rounded-full bg-coral-soft px-3 py-1 text-xs font-bold text-coral-dark">
+            {badge}
+          </span>
+        )}
+      </div>
+
+      {allergies && <p className="-mt-1 text-sm text-muted break-keep">알레르기: {allergies}</p>}
+
+      {/* 상태 4칸 (2×2): 큰 글씨는 지난 시간, 작은 글씨는 내용 */}
+      <ul className="grid grid-cols-2 gap-2">
+        <StatusCell
+          icon={Milk}
+          label="먹이기"
+          big={feed ? (feeding ? sinceText(feed.startedAt, now) : agoText(feed.startedAt, now)) : null}
+          small={feed ? feedText(feed) : null}
+        />
+        <StatusCell
+          icon={Droplets}
+          label="기저귀"
+          big={diaper ? agoText(diaper.at, now) : null}
+          small={diaper?.type ? DIAPER_LABEL[diaper.type] : diaper ? "기저귀" : null}
+        />
+        <StatusCell
+          icon={Moon}
+          label="잠"
+          big={
+            sleep
+              ? sleep.endedAt
+                ? `깬 지 ${elapsedText(sleep.endedAt, now)}`
+                : sinceText(sleep.startedAt, now)
+              : null
+          }
+          small={sleep ? `오늘 ${durationText(sleep.todayMinutes)}` : null}
+        />
+        <StatusCell
+          icon={Pill}
+          label="약"
+          big={medicine ? agoText(medicine.at, now) : null}
+          small={medicine ? (medicine.isToday ? (medicine.name ?? "약") : "오늘 없음") : null}
+        />
+      </ul>
+
+      {/* 기록 버튼 4개 */}
+      <ul className="grid grid-cols-4 gap-2">
+        {RECORD_BUTTONS.map(({ label, href, icon: Icon }) => (
+          <li key={label}>
+            <Link
+              href={href}
+              className="flex min-h-18 flex-col items-center justify-center gap-1 rounded-field bg-soft text-sm font-semibold text-ink active:bg-line"
+            >
+              <Icon aria-hidden size={24} className="text-coral" />
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      {eatsPrompt}
+    </section>
+  );
+}
+
+// 먹이기 작은 글씨: "분유 160ml · 오늘 3회 480ml" / 이유식·밥·간식은 메뉴 이름
+function feedText(feed: NonNullable<ChildStatus["feed"]>) {
+  const name =
+    feed.kind === "formula" && feed.ml
+      ? `분유 ${feed.ml}ml`
+      : (feed.menu ?? FEED_LABEL[feed.kind]);
+  const today = feed.todayCount
+    ? ` · 오늘 ${feed.todayCount}회${feed.todayMl ? ` ${feed.todayMl}ml` : ""}`
+    : "";
+  return `${name}${today}`;
+}
+
+function StatusCell({
+  icon: Icon,
+  label,
+  big,
+  small,
+}: {
+  icon: LucideIcon;
+  label: string;
+  big: string | null;
+  small: string | null;
+}) {
+  return (
+    <li className="flex min-h-24 flex-col gap-1 rounded-field border border-line px-3 py-3">
+      <span className="flex items-center gap-1.5 text-sm font-semibold text-muted">
+        <Icon aria-hidden size={16} />
+        {label}
+      </span>
+      {big ? (
+        <>
+          <span className="text-lg leading-tight font-bold">{big}</span>
+          {small && <span className="truncate text-xs text-muted">{small}</span>}
+        </>
+      ) : (
+        <span className="text-base font-semibold text-faint">아직 없어요</span>
+      )}
+    </li>
+  );
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition, type ReactNode } from "react";
+import { createContext, use, useState, useTransition, type ReactNode } from "react";
 import { Check, ChevronDown, Pencil, Plus } from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import { ChildAvatar } from "@/app/children/child-avatar";
@@ -18,6 +18,12 @@ export type PickerChild = {
 // 시트의 아이 줄: 줄을 누르면 그 아이로 바뀌고, 오른쪽 연필은 그 아이 고치기 화면을 연다 (S38, Q30)
 // 아이마다 내용(panels)을 서버에서 미리 그려 두고, 고르면 화면은 바로 바꾼다.
 // 기억(쿠키)과 테스트 숫자(child_switched)는 뒤에서 서버 동작으로 남긴다
+// 아이 카드 안의 이름 버튼(S40)이 시트를 열 수 있게 나눠 준다
+const PickerContext = createContext<{ open: () => void; multiple: boolean }>({
+  open: () => {},
+  multiple: false,
+});
+
 export function ChildHome({
   childList,
   selectedId,
@@ -25,6 +31,7 @@ export function ChildHome({
 }: {
   childList: PickerChild[];
   selectedId: string;
+  /** 아이마다 서버에서 미리 그린 내용. 아이 카드 안에 <ChildNameButton>을 둔다 */
   panels: Record<string, ReactNode>;
 }) {
   const [open, setOpen] = useState(false);
@@ -48,20 +55,7 @@ export function ChildHome({
   }
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        className="flex min-h-12 items-center gap-2 self-start rounded-full border border-line bg-card py-1.5 pr-3 pl-1.5 shadow-card active:bg-soft"
-      >
-        <ChildAvatar size={36} photoUrl={selected.photoUrl} />
-        <span className="text-lg font-bold">{selected.nickname}</span>
-        <ChevronDown aria-hidden size={20} className="text-muted" />
-        <span className="sr-only">아이 바꾸기</span>
-      </button>
-
+    <PickerContext value={{ open: () => setOpen(true), multiple: childList.length > 1 }}>
       {open && (
         <Sheet title="아이 선택" onClose={() => setOpen(false)}>
           <ul className="flex flex-col overflow-hidden rounded-card bg-card shadow-card">
@@ -116,6 +110,26 @@ export function ChildHome({
       )}
 
       {panels[selected.id]}
-    </>
+    </PickerContext>
+  );
+}
+
+// 아이 카드 맨 윗줄의 "별명 ▾" (S40). 누르면 아이 선택 시트. 아이가 1명이면 ▾ 없이 이름만
+export function ChildNameButton({ nickname }: { nickname: string }) {
+  const { open, multiple } = use(PickerContext);
+  if (!multiple) {
+    return <h2 className="truncate text-xl font-bold">{nickname}</h2>;
+  }
+  return (
+    <button
+      type="button"
+      onClick={open}
+      aria-haspopup="dialog"
+      className="-ml-1 flex min-h-11 max-w-full items-center gap-1 rounded-field px-1 active:bg-soft"
+    >
+      <h2 className="truncate text-xl font-bold">{nickname}</h2>
+      <ChevronDown aria-hidden size={22} className="shrink-0 text-muted" />
+      <span className="sr-only">아이 바꾸기</span>
+    </button>
   );
 }
