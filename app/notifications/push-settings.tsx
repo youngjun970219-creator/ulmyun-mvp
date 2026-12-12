@@ -28,6 +28,15 @@ function isStandalone() {
   );
 }
 
+// 기기에 남은 구독이 지금 알림 키로 만든 것인지 (키를 바꾸면 예전 구독은 알림을 못 받는다)
+function madeWithKey(sub: PushSubscription, publicKey: string) {
+  const key = sub.options.applicationServerKey;
+  if (!key) return false;
+  const a = new Uint8Array(key);
+  const b = urlBase64ToUint8Array(publicKey);
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 async function registerWorker() {
   return navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
 }
@@ -51,7 +60,11 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
         next = "blocked";
       } else {
         const registration = await registerWorker();
-        const sub = await registration.pushManager.getSubscription();
+        let sub = await registration.pushManager.getSubscription();
+        if (sub && !madeWithKey(sub, publicKey)) {
+          await sub.unsubscribe();
+          sub = null;
+        }
         if (sub && Notification.permission === "granted") {
           // 서버에 있는 구독과 맞춰 둔다(다른 계정으로 로그인했던 기기 등)
           await savePushSubscription(sub.toJSON(), navigator.userAgent, false);
@@ -67,7 +80,7 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [publicKey]);
 
   function turnOn() {
     setMessage(null);
@@ -88,8 +101,10 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
         }
         const registration = await registerWorker();
         await navigator.serviceWorker.ready;
+        const old = await registration.pushManager.getSubscription();
+        if (old && !madeWithKey(old, publicKey)) await old.unsubscribe();
         const sub =
-          (await registration.pushManager.getSubscription()) ??
+          (old && madeWithKey(old, publicKey) ? old : null) ??
           (await registration.pushManager.subscribe({
             userVisibleOnly: true,
             applicationServerKey: urlBase64ToUint8Array(publicKey),
