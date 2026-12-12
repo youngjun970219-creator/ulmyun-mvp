@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
-import { Check, ChevronDown, Pencil, Plus } from "lucide-react";
+import { Bell, Check, ChevronDown, Pencil, Plus } from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import { ChildAvatar } from "@/app/children/child-avatar";
 import { selectChild } from "./actions";
@@ -53,29 +53,43 @@ export function ChildHome({
 
   return (
     <>
-      {/* 날짜 위 아이 바꾸기 (12/13 사용자 결정). 아이가 1명이면 ▾ 없이 이름만 */}
-      {childList.length > 1 ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-haspopup="dialog"
-          className="flex min-h-11 items-center gap-2 self-start rounded-full bg-card py-1 pr-3 pl-1 shadow-card active:bg-soft"
+      {/* 맨 위 줄: 왼쪽 아이 바꾸기, 오른쪽 알림 종 (12/13 사용자 결정). 아이가 1명이면 ▾ 없이 이름만 */}
+      <div className="flex items-center justify-between gap-3">
+        {childList.length > 1 ? (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-haspopup="dialog"
+            className="flex min-h-11 min-w-0 items-center gap-2 rounded-full bg-card py-1 pr-3 pl-1 shadow-card active:bg-soft"
+          >
+            <ChildAvatar size={32} photoUrl={selected.photoUrl} />
+            <span className="max-w-48 truncate text-base font-bold">
+              {selected.nickname}
+            </span>
+            <ChevronDown
+              aria-hidden
+              size={20}
+              className="shrink-0 text-muted"
+            />
+            <span className="sr-only">아이 바꾸기</span>
+          </button>
+        ) : (
+          <span className="flex min-h-11 min-w-0 items-center gap-2 rounded-full bg-card py-1 pr-4 pl-1 shadow-card">
+            <ChildAvatar size={32} photoUrl={selected.photoUrl} />
+            <span className="max-w-48 truncate text-base font-bold">
+              {selected.nickname}
+            </span>
+          </span>
+        )}
+        {/* 받은 알림 목록은 아직 없다. 지금은 알림 설정(S6)을 연다 */}
+        <Link
+          href="/notifications"
+          aria-label="알림 설정"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink active:bg-soft"
         >
-          <ChildAvatar size={32} photoUrl={selected.photoUrl} />
-          <span className="max-w-48 truncate text-base font-bold">
-            {selected.nickname}
-          </span>
-          <ChevronDown aria-hidden size={20} className="shrink-0 text-muted" />
-          <span className="sr-only">아이 바꾸기</span>
-        </button>
-      ) : (
-        <span className="flex min-h-11 items-center gap-2 self-start rounded-full bg-card py-1 pr-4 pl-1 shadow-card">
-          <ChildAvatar size={32} photoUrl={selected.photoUrl} />
-          <span className="max-w-48 truncate text-base font-bold">
-            {selected.nickname}
-          </span>
-        </span>
-      )}
+          <Bell aria-hidden size={24} />
+        </Link>
+      </div>
 
       {header}
 
