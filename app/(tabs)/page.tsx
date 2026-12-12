@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { ChevronRight, CookingPot, Plus, Refrigerator } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
@@ -16,6 +15,7 @@ import { Card, Loading, Page, buttonClass } from "@/components/ui";
 import { SavedToast } from "@/app/saved-toast";
 import { ChildHome } from "./child-picker";
 import { ChildCard } from "./child-card";
+import { HomeOpened } from "./home-opened";
 import { childPhotoUrl } from "@/lib/child-photo";
 import { madeOnText } from "@/lib/prepared-foods";
 
@@ -82,17 +82,16 @@ async function HomeContent() {
     cookies(),
   ]);
 
-  // 테스트 숫자 (S14). 화면을 보낸 뒤에 남긴다. 로그인 정보는 위에서 만든 연결을 그대로 쓴다
-  after(async () => {
-    await supabase.rpc("log_event", {
-      event_name: "home_opened",
-      event_props: {
-        children: children?.length ?? 0,
-        foods: foods?.length ?? 0,
-      },
-    });
-  });
-  const foodCard = <PreparedFoodsCard foods={foods ?? []} />;
+  const foodCard = (
+    <>
+      <PreparedFoodsCard foods={foods ?? []} />
+      {/* 테스트 숫자 home_opened (S14): 화면이 열렸을 때 브라우저에서 한 번 */}
+      <HomeOpened
+        childCount={children?.length ?? 0}
+        foods={foods?.length ?? 0}
+      />
+    </>
+  );
 
   const today = todayInKorea();
 
