@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, use, useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { Check, ChevronDown, Pencil, Plus } from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import { ChildAvatar } from "@/app/children/child-avatar";
@@ -14,24 +14,21 @@ export type PickerChild = {
   photoUrl: string | null;
 };
 
-// 첫 화면 맨 위 아이 이름 버튼 + 아이 선택 시트 + 고른 아이의 내용 (S35, docs/08 2-1·2-2)
+// 홈 맨 위 아이 바꾸기 버튼(날짜 위) + 아이 선택 시트 + 고른 아이의 내용 (S35, S40 12/13 사용자 결정)
 // 시트의 아이 줄: 줄을 누르면 그 아이로 바뀌고, 오른쪽 연필은 그 아이 고치기 화면을 연다 (S38, Q30)
 // 아이마다 내용(panels)을 서버에서 미리 그려 두고, 고르면 화면은 바로 바꾼다.
 // 기억(쿠키)과 테스트 숫자(child_switched)는 뒤에서 서버 동작으로 남긴다
-// 아이 카드 안의 이름 버튼(S40)이 시트를 열 수 있게 나눠 준다
-const PickerContext = createContext<{ open: () => void; multiple: boolean }>({
-  open: () => {},
-  multiple: false,
-});
-
 export function ChildHome({
   childList,
   selectedId,
+  header,
   panels,
 }: {
   childList: PickerChild[];
   selectedId: string;
-  /** 아이마다 서버에서 미리 그린 내용. 아이 카드 안에 <ChildNameButton>을 둔다 */
+  /** 아이 바꾸기 버튼 바로 아래에 둘 머리(날짜 · "오늘") */
+  header: ReactNode;
+  /** 아이마다 서버에서 미리 그린 내용(아이 카드) */
   panels: Record<string, ReactNode>;
 }) {
   const [open, setOpen] = useState(false);
@@ -55,7 +52,33 @@ export function ChildHome({
   }
 
   return (
-    <PickerContext value={{ open: () => setOpen(true), multiple: childList.length > 1 }}>
+    <>
+      {/* 날짜 위 아이 바꾸기 (12/13 사용자 결정). 아이가 1명이면 ▾ 없이 이름만 */}
+      {childList.length > 1 ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          className="flex min-h-11 items-center gap-2 self-start rounded-full bg-card py-1 pr-3 pl-1 shadow-card active:bg-soft"
+        >
+          <ChildAvatar size={32} photoUrl={selected.photoUrl} />
+          <span className="max-w-48 truncate text-base font-bold">
+            {selected.nickname}
+          </span>
+          <ChevronDown aria-hidden size={20} className="shrink-0 text-muted" />
+          <span className="sr-only">아이 바꾸기</span>
+        </button>
+      ) : (
+        <span className="flex min-h-11 items-center gap-2 self-start rounded-full bg-card py-1 pr-4 pl-1 shadow-card">
+          <ChildAvatar size={32} photoUrl={selected.photoUrl} />
+          <span className="max-w-48 truncate text-base font-bold">
+            {selected.nickname}
+          </span>
+        </span>
+      )}
+
+      {header}
+
       {open && (
         <Sheet title="아이 선택" onClose={() => setOpen(false)}>
           <ul className="flex flex-col overflow-hidden rounded-card bg-card shadow-card">
@@ -74,11 +97,19 @@ export function ChildHome({
                   >
                     <ChildAvatar size={44} photoUrl={child.photoUrl} />
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-lg font-bold">{child.nickname}</span>
-                      {child.age && <span className="text-sm text-muted">{child.age}</span>}
+                      <span className="truncate text-lg font-bold">
+                        {child.nickname}
+                      </span>
+                      {child.age && (
+                        <span className="text-sm text-muted">{child.age}</span>
+                      )}
                     </span>
                     {isSelected && (
-                      <Check aria-label="지금 보는 아이" size={24} className="text-coral" />
+                      <Check
+                        aria-label="지금 보는 아이"
+                        size={24}
+                        className="text-coral"
+                      />
                     )}
                   </button>
                   {/* 저장하면 첫 화면으로 돌아온다. 옮기기 전에 시트를 닫는다(돌아왔을 때 열려 있지 않게) */}
@@ -110,26 +141,6 @@ export function ChildHome({
       )}
 
       {panels[selected.id]}
-    </PickerContext>
-  );
-}
-
-// 아이 카드 맨 윗줄의 "별명 ▾" (S40). 누르면 아이 선택 시트. 아이가 1명이면 ▾ 없이 이름만
-export function ChildNameButton({ nickname }: { nickname: string }) {
-  const { open, multiple } = use(PickerContext);
-  if (!multiple) {
-    return <h2 className="truncate text-xl font-bold">{nickname}</h2>;
-  }
-  return (
-    <button
-      type="button"
-      onClick={open}
-      aria-haspopup="dialog"
-      className="-ml-1 flex min-h-11 max-w-full items-center gap-1 rounded-field px-1 active:bg-soft"
-    >
-      <h2 className="truncate text-xl font-bold">{nickname}</h2>
-      <ChevronDown aria-hidden size={22} className="shrink-0 text-muted" />
-      <span className="sr-only">아이 바꾸기</span>
-    </button>
+    </>
   );
 }

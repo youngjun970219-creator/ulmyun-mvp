@@ -2,11 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { Droplets, Milk, Moon, Pill, Ruler, type LucideIcon } from "lucide-react";
+import {
+  Droplets,
+  Milk,
+  Moon,
+  Pill,
+  Ruler,
+  type LucideIcon,
+} from "lucide-react";
 import { PhotoBox } from "@/app/children/photo-picker";
 import type { ChildStatus } from "@/lib/child-status";
 import { agoText, durationText, elapsedText, sinceText } from "@/lib/elapsed";
-import { ChildNameButton } from "./child-picker";
 
 // 홈 아이 카드 (S40, docs/11 3-2). 넘겨받는 사람이 묻지 않고 본다 (지킬 것 1)
 // - 기록에 있는 사실만 쓴다. 기록이 없으면 "아직 없어요", 잠 기록이 없으면 배지를 숨긴다 (C10)
@@ -65,7 +71,10 @@ export function ChildCard({
 }) {
   const now = useNow(serverNow);
   const { feed, diaper, sleep, medicine } = status;
-  const feeding = feed && !feed.endedAt && (feed.kind === "breast" || feed.kind === "formula");
+  const feeding =
+    feed &&
+    !feed.endedAt &&
+    (feed.kind === "breast" || feed.kind === "formula");
 
   // 상태 배지: 진행 중인 잠 → 진행 중인 수유 → 마지막 잠이 끝난 뒤. 그 밖에는 숨긴다
   const badge =
@@ -79,11 +88,16 @@ export function ChildCard({
 
   return (
     <section className="flex flex-col gap-4 rounded-card bg-card p-5 shadow-card">
-      {/* 맨 윗줄: 사진 · 별명 ▾ · D+ · 개월, 오른쪽 위 상태 배지 */}
+      {/* 맨 윗줄: 사진 · 별명 · D+ · 개월, 오른쪽 위 상태 배지 (아이 바꾸기는 날짜 위, 12/13) */}
       <div className="flex items-start gap-3">
-        <PhotoBox childId={childId} nickname={nickname} photoUrl={photoUrl} variant="avatar" />
+        <PhotoBox
+          childId={childId}
+          nickname={nickname}
+          photoUrl={photoUrl}
+          variant="avatar"
+        />
         <div className="flex min-w-0 flex-1 flex-col pt-1">
-          <ChildNameButton nickname={nickname} />
+          <h2 className="truncate text-xl font-bold">{nickname}</h2>
           <p className="text-sm font-medium text-muted">{ageLine}</p>
         </div>
         {badge && (
@@ -93,21 +107,33 @@ export function ChildCard({
         )}
       </div>
 
-      {allergies && <p className="-mt-1 text-sm text-muted break-keep">알레르기: {allergies}</p>}
+      {allergies && (
+        <p className="-mt-1 text-sm text-muted break-keep">
+          알레르기: {allergies}
+        </p>
+      )}
 
       {/* 상태 4칸 (2×2): 큰 글씨는 지난 시간, 작은 글씨는 내용 */}
       <ul className="grid grid-cols-2 gap-2">
         <StatusCell
           icon={Milk}
           label="먹이기"
-          big={feed ? (feeding ? sinceText(feed.startedAt, now) : agoText(feed.startedAt, now)) : null}
+          big={
+            feed
+              ? feeding
+                ? sinceText(feed.startedAt, now)
+                : agoText(feed.startedAt, now)
+              : null
+          }
           small={feed ? feedText(feed) : null}
         />
         <StatusCell
           icon={Droplets}
           label="기저귀"
           big={diaper ? agoText(diaper.at, now) : null}
-          small={diaper?.type ? DIAPER_LABEL[diaper.type] : diaper ? "기저귀" : null}
+          small={
+            diaper?.type ? DIAPER_LABEL[diaper.type] : diaper ? "기저귀" : null
+          }
         />
         <StatusCell
           icon={Moon}
@@ -125,7 +151,13 @@ export function ChildCard({
           icon={Pill}
           label="약"
           big={medicine ? agoText(medicine.at, now) : null}
-          small={medicine ? (medicine.isToday ? (medicine.name ?? "약") : "오늘 없음") : null}
+          small={
+            medicine
+              ? medicine.isToday
+                ? (medicine.name ?? "약")
+                : "오늘 없음"
+              : null
+          }
         />
       </ul>
 
@@ -181,7 +213,9 @@ function StatusCell({
       {big ? (
         <>
           <span className="text-lg leading-tight font-bold">{big}</span>
-          {small && <span className="truncate text-xs text-muted">{small}</span>}
+          {small && (
+            <span className="truncate text-xs text-muted">{small}</span>
+          )}
         </>
       ) : (
         <span className="text-base font-semibold text-faint">아직 없어요</span>

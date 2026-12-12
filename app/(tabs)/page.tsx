@@ -17,7 +17,7 @@ import { ChildHome } from "./child-picker";
 import { ChildCard } from "./child-card";
 import { childPhotoUrl } from "@/lib/child-photo";
 
-// 홈 "오늘" (S40, docs/11 3장): 머리(날짜 · "오늘") → 아이 카드(사진 · 별명 ▾ · D+ · 개월 · 상태 배지 · 상태 4칸 · 기록 버튼)
+// 홈 "오늘" (S40, docs/11 3장): 아이 바꾸기(사진 · 별명 ▾, 12/13 날짜 위로) → 머리(날짜 · "오늘") → 아이 카드(사진 · 별명 · D+ · 개월 · 상태 배지 · 상태 4칸 · 기록 버튼)
 // 준비된 이유식 카드는 S43, 상태 칸을 채우는 기록은 S14부터
 // 아이 정보 고치기·로그아웃은 설정과 아이 선택 시트에 있다 (S38, Q30)
 export default function Home() {
@@ -41,11 +41,13 @@ const headerDate = new Intl.DateTimeFormat("ko-KR", {
 
 function TodayHeader({ today }: { today: string }) {
   return (
-    <header className="flex flex-col gap-1 pt-2">
+    <header className="flex flex-col gap-1">
       <p className="text-sm font-medium text-muted">
         {headerDate.format(new Date(`${today}T12:00:00+09:00`))}
       </p>
-      <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">오늘</h1>
+      <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">
+        오늘
+      </h1>
     </header>
   );
 }
@@ -59,7 +61,9 @@ async function HomeContent() {
   const [{ data: children }, cookieStore] = await Promise.all([
     supabase
       .from("children")
-      .select("id, nickname, birth_date, allergy_status, allergies, allergy_other, eats, photo_path")
+      .select(
+        "id, nickname, birth_date, allergy_status, allergies, allergy_other, eats, photo_path",
+      )
       .eq("household_id", member.household_id)
       .is("deleted_at", null)
       .order("created_at"),
@@ -74,7 +78,9 @@ async function HomeContent() {
         <TodayHeader today={today} />
         <Card>
           <p className="text-lg font-semibold">아직 아이가 없어요</p>
-          <p className="text-sm text-muted">아이를 추가하면 여기에서 기록을 볼 수 있어요.</p>
+          <p className="text-sm text-muted">
+            아이를 추가하면 여기에서 기록을 볼 수 있어요.
+          </p>
           <Link href="/children/new" className={buttonClass.primary}>
             <Plus aria-hidden size={22} className="mr-1" />
             아이 추가
@@ -95,30 +101,28 @@ async function HomeContent() {
   );
 
   return (
-    <>
-      <TodayHeader today={today} />
-      <ChildHome
-        childList={children.map((c) => ({
-          id: c.id,
-          nickname: c.nickname,
-          age: shortAgeText(c.birth_date, today),
-          photoUrl: childPhotoUrl(c),
-        }))}
-        selectedId={child.id}
-        panels={Object.fromEntries(
-          children.map((c) => [
-            c.id,
-            <ChildPanel
-              key={c.id}
-              child={c}
-              today={today}
-              status={statuses[c.id]}
-              serverNow={serverNow}
-            />,
-          ]),
-        )}
-      />
-    </>
+    <ChildHome
+      header={<TodayHeader today={today} />}
+      childList={children.map((c) => ({
+        id: c.id,
+        nickname: c.nickname,
+        age: shortAgeText(c.birth_date, today),
+        photoUrl: childPhotoUrl(c),
+      }))}
+      selectedId={child.id}
+      panels={Object.fromEntries(
+        children.map((c) => [
+          c.id,
+          <ChildPanel
+            key={c.id}
+            child={c}
+            today={today}
+            status={statuses[c.id]}
+            serverNow={serverNow}
+          />,
+        ]),
+      )}
+    />
   );
 }
 
