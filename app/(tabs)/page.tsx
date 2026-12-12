@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus, Refrigerator } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { allergyText } from "@/lib/allergens";
@@ -101,28 +101,39 @@ async function HomeContent() {
   );
 
   return (
-    <ChildHome
-      header={<TodayHeader today={today} />}
-      childList={children.map((c) => ({
-        id: c.id,
-        nickname: c.nickname,
-        age: shortAgeText(c.birth_date, today),
-        photoUrl: childPhotoUrl(c),
-      }))}
-      selectedId={child.id}
-      panels={Object.fromEntries(
-        children.map((c) => [
-          c.id,
-          <ChildPanel
-            key={c.id}
-            child={c}
-            today={today}
-            status={statuses[c.id]}
-            serverNow={serverNow}
-          />,
-        ]),
-      )}
-    />
+    <>
+      <ChildHome
+        header={<TodayHeader today={today} />}
+        childList={children.map((c) => ({
+          id: c.id,
+          nickname: c.nickname,
+          age: shortAgeText(c.birth_date, today),
+          photoUrl: childPhotoUrl(c),
+        }))}
+        selectedId={child.id}
+        panels={Object.fromEntries(
+          children.map((c) => [
+            c.id,
+            <ChildPanel
+              key={c.id}
+              child={c}
+              today={today}
+              status={statuses[c.id]}
+              serverNow={serverNow}
+            />,
+          ]),
+        )}
+      />
+      {/* 냉장고 입구 (S9, 12/13 사용자 결정): S43 준비된 이유식 카드가 생기면 그 안 "냉장고 ›"로 옮긴다 */}
+      <Link
+        href="/ingredients"
+        className="flex min-h-16 items-center gap-3 rounded-card bg-card px-5 shadow-card active:bg-soft"
+      >
+        <Refrigerator aria-hidden size={24} className="text-coral" />
+        <span className="flex-1 text-lg font-bold">냉장고</span>
+        <ChevronRight aria-hidden size={22} className="text-muted" />
+      </Link>
+    </>
   );
 }
 
