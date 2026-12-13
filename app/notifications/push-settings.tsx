@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { BellOff, BellRing, Share, SquarePlus } from "lucide-react";
 import { Card, ErrorText, Notice, buttonClass } from "@/components/ui";
-import { savePushSubscription, sendTestPush } from "./actions";
+import { removePushSubscription, savePushSubscription, sendTestPush } from "./actions";
 
 type Status = "checking" | "unsupported" | "ios-install" | "blocked" | "off" | "on";
 
@@ -121,6 +121,29 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
     });
   }
 
+  // 이 기기 알림 끄기: 브라우저 구독을 풀고 서버에서도 지운다. 브라우저 허용 설정은 그대로 둔다
+  function turnOff() {
+    setMessage(null);
+    startTransition(async () => {
+      try {
+        const registration = await registerWorker();
+        const sub = await registration.pushManager.getSubscription();
+        if (sub) {
+          const result = await removePushSubscription(sub.endpoint);
+          if (!result.ok) {
+            setMessage({ kind: "error", text: "알림을 끄지 못했어요. 잠시 후 다시 눌러 주세요." });
+            return;
+          }
+          await sub.unsubscribe();
+        }
+        setStatus("off");
+        setMessage({ kind: "ok", text: "이 기기 알림을 껐어요. 다른 기기는 그대로예요." });
+      } catch {
+        setMessage({ kind: "error", text: "알림을 끄지 못했어요. 잠시 후 다시 눌러 주세요." });
+      }
+    });
+  }
+
   function sendTest() {
     setMessage(null);
     startTransition(async () => {
@@ -212,6 +235,9 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
           </p>
           <button type="button" onClick={sendTest} disabled={pending} className={buttonClass.secondary}>
             {pending ? "보내는 중…" : "나에게 시험 알림 보내기"}
+          </button>
+          <button type="button" onClick={turnOff} disabled={pending} className={buttonClass.text}>
+            이 기기 알림 끄기
           </button>
         </>
       ) : (

@@ -40,3 +40,17 @@ export async function sendTestPush() {
   const sent = await notifyMe({ body: "시험 알림이에요", url: "/notifications", tag: "test" });
   return { ok: sent > 0, sent };
 }
+
+// 이 기기 알림 끄기 (S6 고침, 12/13 사용자 결정): 이 기기 구독을 서버에서 지운다. 종류별 끄기는 S7
+export async function removePushSubscription(endpoint: string) {
+  const { user, member } = await getCurrentMember();
+  if (!user || !member) return { ok: false };
+  if (!endpoint.startsWith("https://")) return { ok: false };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remove_push_subscription", { p_endpoint: endpoint });
+  if (error) return { ok: false };
+
+  await supabase.rpc("log_event", { event_name: "push_disabled", event_props: {} });
+  return { ok: true };
+}
