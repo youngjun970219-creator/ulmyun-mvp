@@ -30,7 +30,8 @@ export type ChildStatus = {
     todayCount: number;
     todayMl: number;
   } | null;
-  diaper: { at: string; type: "pee" | "poo" | "both" | null } | null;
+  /** 기저귀 (S20): 남긴 사람 이름도 */
+  diaper: { at: string; type: "pee" | "poo" | "both" | null; by: string | null } | null;
   sleep: {
     startedAt: string;
     endedAt: string | null;
@@ -167,6 +168,7 @@ export async function getChildrenStatus(
       status.diaper = {
         at: row.started_at,
         type: type === "pee" || type === "poo" || type === "both" ? type : null,
+        by: nameOf.get(row.created_by) ?? null,
       };
     } else if (group === "sleep") {
       // 오늘 잔 시간: 오늘 0시 이후 부분만 더한다. 진행 중이면 지금까지

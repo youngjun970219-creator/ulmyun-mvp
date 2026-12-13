@@ -146,6 +146,7 @@ async function HomeContent() {
               status={statuses[c.id]}
               serverNow={serverNow}
               foods={foodRows}
+              healthConsent={member.health_consent}
             />,
           ]),
         )}
@@ -173,7 +174,9 @@ function ChildPanel({
   status,
   serverNow,
   foods,
+  healthConsent,
 }: {
+  healthConsent: boolean;
   child: HomeChild;
   today: string;
   status: Parameters<typeof ChildCard>[0]["status"];
@@ -193,6 +196,7 @@ function ChildPanel({
       allergies={allergyText(child)}
       status={status}
       serverNow={serverNow}
+      healthConsent={healthConsent}
       eatsPrompt={
         // Q25: 지금 먹는 것이 비어 있는 아이는 여기서 한 번 묻는다. 고르면 사라진다. 푸시 없음
         (!child.eats || child.eats.length === 0) && (

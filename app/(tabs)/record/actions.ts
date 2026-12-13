@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { withObject, withSubject } from "@/lib/names";
 import {
+  afterDiaperSaved,
   afterFeedSaved,
   afterFinishedFeedSaved,
   afterSideSwitched,
@@ -23,6 +24,12 @@ import {
   FORMULA_ML_MAX,
   FORMULA_ML_MIN,
   DURATION_STEPS,
+  DIAPER_COLOR_LABEL,
+  DIAPER_TEXTURE_LABEL,
+  DIAPER_TYPE_LABEL,
+  type DiaperColor,
+  type DiaperTexture,
+  type DiaperType,
   type FeedKind,
   type FeedMode,
   type SideChoice,
@@ -368,6 +375,72 @@ function readIso(value: FormDataEntryValue | null) {
 }
 
 // 홈에서 방금 남긴 아이가 보이게 하고, 시트 주소(/record)를 홈으로 바꿔 둔다. 뒤로 가기로 시트가 다시 열리지 않게
+// ── 기저귀 (S20) ─────────────────────────────
+// 건강 정보에 동의한 사람만 남긴다(Q14). DB 함수 record_diaper()와 정책도 막는다
+export type DiaperFormState = { status: "idle" } | { status: "error"; message: string };
+
+export async function recordDiaper(
+  _prev: DiaperFormState,
+  formData: FormData,
+): Promise<DiaperFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+  if (!member.health_consent) {
+    return { status: "error", message: "건강 정보에 동의한 사람만 기저귀를 남길 수 있어요." };
+  }
+
+  const childId = String(formData.get("child_id") ?? "");
+  const type = String(formData.get("type") ?? "") as DiaperType;
+  const color = (String(formData.get("color") ?? "") || null) as DiaperColor | null;
+  const texture = (String(formData.get("texture") ?? "") || null) as DiaperTexture | null;
+  const memo = String(formData.get("memo") ?? "").trim();
+  const chip = String(formData.get("time_chip") ?? "now") as TimeChip;
+  const at = String(formData.get("at") ?? "");
+
+  if (!childId || !(type in DIAPER_TYPE_LABEL)) {
+    return { status: "error", message: "소변·대변·둘 다 중에서 골라 주세요." };
+  }
+  if ((color && !(color in DIAPER_COLOR_LABEL)) || (texture && !(texture in DIAPER_TEXTURE_LABEL))) {
+    return { status: "error", message: SAVE_FAILED };
+  }
+  if (memo.length > FEED_MEMO_MAX) {
+    return { status: "error", message: `메모는 ${FEED_MEMO_MAX}자까지 적을 수 있어요.` };
+  }
+  const time = readTime(chip, at);
+  if (!time.ok) return { status: "error", message: time.message };
+
+  const supabase = await createClient();
+  // 색 · 상태는 대변 · 둘 다일 때만 남긴다
+  const keepDetail = type !== "pee";
+  const { data, error } = await supabase.rpc("record_diaper", {
+    p_child_id: childId,
+    p_type: type,
+    p_color: keepDetail ? color : null,
+    p_texture: keepDetail ? texture : null,
+    p_started_at: time.date?.toISOString() ?? null,
+    p_memo: memo || null,
+  });
+  if (error?.code === "22008") return { status: "error", message: FUTURE };
+  const saved = Array.isArray(data) ? data[0] : null;
+  if (error || !saved) return { status: "error", message: SAVE_FAILED };
+
+  await afterDiaperSaved({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId,
+    type,
+    color: keepDetail ? color : null,
+    texture: keepDetail ? texture : null,
+    recordId: saved.record_id,
+    at: new Date(saved.started_at),
+    savedAt: Date.now(),
+    timeChip: chip,
+  });
+  return goHome(childId);
+}
+
 async function goHome(childId: string): Promise<never> {
   (await cookies()).set(SELECTED_CHILD_COOKIE, childId, {
     path: "/",

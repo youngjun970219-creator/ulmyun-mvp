@@ -11,7 +11,16 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronDown, Cookie, CookingPot, Milk, PenLine, Soup } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronDown,
+  Cookie,
+  CookingPot,
+  Droplets,
+  Milk,
+  PenLine,
+  Soup,
+} from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import { Card, ErrorText, Field, Loading, buttonClass, inputClass } from "@/components/ui";
 import { callingName, withSubject } from "@/lib/names";
@@ -21,13 +30,22 @@ import {
   chooseDuplicateEdit,
   editFeed,
   endTimer,
+  recordDiaper,
   recordFeed,
   switchSide,
+  type DiaperFormState,
   type FeedFormState,
   type TimerActionState,
 } from "./actions";
 import {
+  DIAPER_COLOR_LABEL,
+  DIAPER_TEXTURE_LABEL,
+  DIAPER_TYPE_LABEL,
   DURATION_DEFAULT,
+  type DiaperColor,
+  type DiaperTexture,
+  type DiaperType,
+  type SheetKind,
   DURATION_STEPS,
   FEED_MEMO_MAX,
   FEED_MENU_MAX,
@@ -90,7 +108,11 @@ export function RecordSheet({
   editMissing,
   serverNow,
   mode,
+  healthConsent,
+  initialKind,
 }: {
+  healthConsent: boolean;
+  initialKind: SheetKind;
   editing: SheetEdit | null;
   editMissing: boolean;
   kids: SheetKid[];
@@ -107,6 +129,7 @@ export function RecordSheet({
   // 이 기기에 남겨 둔 "마지막으로 고른 칸"은 브라우저에서만 읽을 수 있다
   const onClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const child = kids.find((k) => k.id === childId) ?? null;
+  const [sheetKind, setSheetKind] = useState<SheetKind>(initialKind);
 
   const close = () => (mode === "modal" ? router.back() : router.replace("/"));
 
@@ -165,14 +188,34 @@ export function RecordSheet({
       ) : !onClient ? (
         <Loading />
       ) : (
-        // 아이를 바꾸면 그 아이의 "마지막으로 고른 칸"으로 다시 시작한다
-        <FeedSheetBody
-          key={child.id}
-          child={child}
-          foods={foods}
-          timer={timers[child.id] ?? null}
-          serverNow={serverNow}
-        />
+        <>
+          {/* 종류 칩: 수유(S41a) · 기저귀(S20, 건강 정보 동의한 사람만). 잠 · 약 · 체온 · 활동 · 성장 · 노트는 각 슬라이스에서 */}
+          <div role="group" aria-label="기록 종류" className="-mx-5 flex gap-2 overflow-x-auto px-5">
+            {(["feed", ...(healthConsent ? (["diaper"] as const) : [])] as SheetKind[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={sheetKind === k}
+                onClick={() => setSheetKind(k)}
+                className={chipClass(sheetKind === k)}
+              >
+                {k === "feed" ? "수유" : "기저귀"}
+              </button>
+            ))}
+          </div>
+          {sheetKind === "diaper" && healthConsent ? (
+            <DiaperSheetBody key={child.id} child={child} />
+          ) : (
+            // 아이를 바꾸면 그 아이의 "마지막으로 고른 칸"으로 다시 시작한다
+            <FeedSheetBody
+              key={child.id}
+              child={child}
+              foods={foods}
+              timer={timers[child.id] ?? null}
+              serverNow={serverNow}
+            />
+          )}
+        </>
       )}
     </Sheet>
   );
@@ -352,13 +395,6 @@ function FeedSheetBody({
       <input type="hidden" name="duration" value={finished ? duration : ""} />
       <input type="hidden" name="time_chip" value={time.chip} />
       <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
-
-      {/* 종류 칩: 수유 · 잠 · 기저귀 · 약 · 체온 · 활동 · 성장 · 노트 중 만든 것만 (S41a). 다른 종류는 각 슬라이스에서 더한다 */}
-      <div role="group" aria-label="기록 종류" className="-mx-5 flex gap-2 overflow-x-auto px-5">
-        <button type="button" aria-pressed className={chipClass(true)}>
-          수유
-        </button>
-      </div>
 
       <section aria-label={`${callingName(child.nickname)} 먹인 것`} className="flex flex-col gap-3">
         {/* 모유 (S16) · 분유 (S17): 먹는 중이면 시작만, 다 먹었어요면 시작 · 끝을 한 번에 (S41b) */}
@@ -575,6 +611,101 @@ function FeedSheetBody({
       </div>
     </form>
     </>
+  );
+}
+
+// ── 기저귀 칸 (S20, 11 4-2) ─────────────────────────────
+// [소변] [대변] [둘 다] → (대변 · 둘 다) 색 · 상태 선택 → 시각 → [저장]. 판정 글은 쓰지 않는다
+// 탭: 홈 [기저귀] → [소변] → [저장] = 3번 (지킬 것 2)
+function DiaperSheetBody({ child }: { child: SheetKid }) {
+  const [state, action, pending] = useActionState<DiaperFormState, FormData>(recordDiaper, {
+    status: "idle",
+  });
+  const [type, setType] = useState<DiaperType | null>(null);
+  const [color, setColor] = useState<DiaperColor | null>(null);
+  const [texture, setTexture] = useState<DiaperTexture | null>(null);
+  const time = useTimePicker();
+  const withDetail = type === "poo" || type === "both";
+
+  return (
+    <form onSubmit={(e) => submitKeepingFields(e, action)} className="flex flex-col gap-5">
+      <input type="hidden" name="child_id" value={child.id} />
+      <input type="hidden" name="type" value={type ?? ""} />
+      <input type="hidden" name="color" value={withDetail && color ? color : ""} />
+      <input type="hidden" name="texture" value={withDetail && texture ? texture : ""} />
+      <input type="hidden" name="time_chip" value={time.chip} />
+      <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
+
+      <section aria-label={`${callingName(child.nickname)} 기저귀`} className="flex flex-col gap-3">
+        <div className="grid grid-cols-3 gap-3">
+          {(["pee", "poo", "both"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={type === t}
+              onClick={() => setType(t)}
+              className={`${tileClass(type === t)} items-center`}
+            >
+              <span className="flex items-center gap-1.5 text-lg font-semibold">
+                <Droplets aria-hidden size={18} className="text-coral" />
+                {DIAPER_TYPE_LABEL[t]}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {withDetail && (
+          <div className="flex flex-col gap-4 rounded-field border border-line bg-card p-4">
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-base font-medium">색 (선택)</legend>
+              <div className="grid grid-cols-4 gap-2">
+                {(Object.keys(DIAPER_COLOR_LABEL) as DiaperColor[]).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={color === c}
+                    onClick={() => setColor(color === c ? null : c)}
+                    className={chipClass(color === c)}
+                  >
+                    {DIAPER_COLOR_LABEL[c]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-base font-medium">상태 (선택)</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {(Object.keys(DIAPER_TEXTURE_LABEL) as DiaperTexture[]).map((x) => (
+                  <button
+                    key={x}
+                    type="button"
+                    aria-pressed={texture === x}
+                    onClick={() => setTexture(texture === x ? null : x)}
+                    className={chipClass(texture === x)}
+                  >
+                    {DIAPER_TEXTURE_LABEL[x]}
+                  </button>
+                ))}
+              </div>
+              <p className="text-sm text-muted break-keep">다시 누르면 고른 것이 풀려요.</p>
+            </fieldset>
+          </div>
+        )}
+      </section>
+
+      <TimeSection time={time} />
+
+      <Field label="메모 (선택)">
+        <textarea name="memo" rows={2} maxLength={FEED_MEMO_MAX} className={`${inputClass} py-3`} />
+      </Field>
+
+      <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
+        {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
+        <button type="submit" disabled={pending || !type || time.future} className={buttonClass.primary}>
+          {pending ? "저장 중…" : "저장"}
+        </button>
+      </div>
+    </form>
   );
 }
 

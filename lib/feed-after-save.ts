@@ -232,3 +232,49 @@ export async function afterFinishedFeedSaved(input: {
     console.error("[push] 다 먹었어요 알림 실패", e);
   }
 }
+
+// 기저귀 (S20): record_created + 알림 "아빠가 15:30에 기저귀를 갈았어요 (대변)".
+// 아이가 둘 이상이면 "아빠가 15:30에 은우 기저귀를 갈았어요 (대변)" [가정]. 색 · 상태는 알림에 넣지 않는다
+const DIAPER_WORD = { pee: "소변", poo: "대변", both: "소변·대변" } as const;
+
+export async function afterDiaperSaved(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  type: keyof typeof DIAPER_WORD;
+  color: string | null;
+  texture: string | null;
+  recordId: string;
+  at: Date;
+  savedAt: number;
+  timeChip?: string;
+}) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "record_created",
+    event_props: {
+      record_id: input.recordId,
+      kind: "diaper",
+      type: input.type,
+      ...(input.color ? { color: input.color } : {}),
+      ...(input.texture ? { texture: input.texture } : {}),
+      from: "sheet",
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
+      delay_min: Math.max(0, Math.round((input.savedAt - input.at.getTime()) / 60_000)),
+    },
+  });
+
+  try {
+    const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
+    const child = kids?.find((k) => k.id === input.childId);
+    const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}기저귀를 갈았어요 (${DIAPER_WORD[input.type]})`,
+      url: "/",
+      tag: `record-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 기저귀 알림 실패", e);
+  }
+}

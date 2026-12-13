@@ -22,6 +22,25 @@ export const DURATION_STEPS = Array.from({ length: 24 }, (_, i) => (i + 1) * 5);
 export const DURATION_DEFAULT = 15;
 export const NO_ML_LABEL = "양 안 적음";
 
+// 기저귀 (S20, Q22): 종류는 꼭, 색 · 상태는 대변 · 둘 다일 때 선택. 판정하지 않는다
+export type DiaperType = "pee" | "poo" | "both";
+export const DIAPER_TYPE_LABEL: Record<DiaperType, string> = { pee: "소변", poo: "대변", both: "둘 다" };
+export type DiaperColor = "yellow" | "green" | "brown" | "other";
+export const DIAPER_COLOR_LABEL: Record<DiaperColor, string> = {
+  yellow: "노랑",
+  green: "초록",
+  brown: "갈색",
+  other: "기타",
+};
+export type DiaperTexture = "loose" | "normal" | "hard";
+export const DIAPER_TEXTURE_LABEL: Record<DiaperTexture, string> = {
+  loose: "묽음",
+  normal: "보통",
+  hard: "단단함",
+};
+// 기록 시트 종류 칩 (S41a 수유 · S20 기저귀). 다른 종류는 각 슬라이스에서 더한다
+export type SheetKind = "feed" | "diaper";
+
 // records 표의 칸 제한과 같게 (S14 마이그레이션)
 export const FEED_MENU_MAX = 40;
 export const FEED_MEMO_MAX = 500;

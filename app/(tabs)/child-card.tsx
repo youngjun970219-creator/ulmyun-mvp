@@ -29,12 +29,18 @@ const FEED_LABEL: Record<string, string> = {
 };
 const DIAPER_LABEL = { pee: "소변", poo: "대변", both: "소변·대변" } as const;
 
-// 기록 버튼: 수유는 이 아이로 기록하기 시트를 연다(S41a). 잠·기저귀는 시트에 그 종류가 생기는 S20·S22 전까지 "곧 열려요",
-// 성장은 S24 전까지 /growth "곧 열려요" (12/11 사용자 결정, Q36과 같게)
-const RECORD_BUTTONS: { label: string; href: (childId: string) => string; icon: LucideIcon }[] = [
+// 기록 버튼: 수유 · 기저귀(S20)는 이 아이로 기록하기 시트를 그 칸으로 연다. 잠은 S22 전까지 "곧 열려요",
+// 성장은 S24 전까지 /growth "곧 열려요" (12/11 사용자 결정, Q36과 같게).
+// 기저귀는 건강 정보에 동의한 사람에게만 보인다(Q14)
+const RECORD_BUTTONS: {
+  label: string;
+  href: (childId: string) => string;
+  icon: LucideIcon;
+  health?: true;
+}[] = [
   { label: "수유", href: (id) => `/record?child=${id}`, icon: Milk },
   { label: "잠", href: () => "/record/soon", icon: Moon },
-  { label: "기저귀", href: () => "/record/soon", icon: Droplets },
+  { label: "기저귀", href: (id) => `/record?child=${id}&kind=diaper`, icon: Droplets, health: true },
   { label: "성장", href: () => "/growth", icon: Ruler },
 ];
 
@@ -47,7 +53,10 @@ export function ChildCard({
   eatsPrompt,
   status,
   serverNow,
+  healthConsent,
 }: {
+  /** 건강 정보에 동의했는지 (S20): 아니면 [기저귀] 버튼을 숨긴다 */
+  healthConsent: boolean;
   childId: string;
   nickname: string;
   photoUrl: string | null;
@@ -134,7 +143,9 @@ export function ChildCard({
           label="기저귀"
           big={diaper ? agoText(diaper.at, now) : null}
           small={
-            diaper?.type ? DIAPER_LABEL[diaper.type] : diaper ? "기저귀" : null
+            diaper
+              ? `${diaper.type ? DIAPER_LABEL[diaper.type] : "기저귀"}${diaper.by ? ` · ${diaper.by}` : ""}`
+              : null
           }
         />
         <StatusCell
@@ -164,8 +175,8 @@ export function ChildCard({
       </ul>
 
       {/* 기록 버튼 4개 */}
-      <ul className="grid grid-cols-4 gap-2">
-        {RECORD_BUTTONS.map(({ label, href, icon: Icon }) => (
+      <ul className={`grid gap-2 ${healthConsent ? "grid-cols-4" : "grid-cols-3"}`}>
+        {RECORD_BUTTONS.filter((b) => healthConsent || !b.health).map(({ label, href, icon: Icon }) => (
           <li key={label}>
             <Link
               href={href(childId)}

@@ -19,7 +19,8 @@ export async function RecordSheetContent({
   mode,
 }: {
   // edit: 고칠 기록 번호 (S42 [그 기록 고치기])
-  searchParams: Promise<{ child?: string; edit?: string }>;
+  // kind: 처음 열 종류 칸 (S20 홈 [기저귀] → diaper)
+  searchParams: Promise<{ child?: string; edit?: string; kind?: string }>;
   mode: "modal" | "page";
 }) {
   const { user, member } = await getCurrentMember();
@@ -28,7 +29,7 @@ export async function RecordSheetContent({
 
   const supabase = await createClient();
   const [
-    { child: wanted, edit: editId },
+    { child: wanted, edit: editId, kind: wantedKind },
     cookieStore,
     { data: kids },
     { data: foods },
@@ -161,6 +162,9 @@ export async function RecordSheetContent({
       editMissing={Boolean(editId) && !editing}
       serverNow={readNow()}
       mode={mode}
+      // 건강 정보에 동의한 사람에게만 기저귀 칸이 보인다 (S20, Q14)
+      healthConsent={member.health_consent}
+      initialKind={wantedKind === "diaper" && member.health_consent ? "diaper" : "feed"}
     />
   );
 }
