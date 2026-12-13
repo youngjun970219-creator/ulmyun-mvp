@@ -1,6 +1,14 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, Cookie, CookingPot, Milk, PenLine, Soup } from "lucide-react";
@@ -10,6 +18,8 @@ import { callingName, withSubject } from "@/lib/names";
 import { sinceText } from "@/lib/elapsed";
 import { useNow } from "@/lib/use-now";
 import {
+  chooseDuplicateEdit,
+  editFeed,
   endTimer,
   recordFeed,
   switchSide,
@@ -32,6 +42,24 @@ import {
 
 export type SheetKid = { id: string; nickname: string };
 export type SheetFood = { id: string; name: string; count: number };
+// 고칠 먹이기 기록 (S42 고치기 모드)
+export type SheetEdit = {
+  id: string;
+  childId: string;
+  kind: FeedKind;
+  startedAt: string;
+  endedAt: string | null;
+  menu: string | null;
+  memo: string | null;
+  ml: number | null;
+  sides: Side[];
+  /** 준비된 이유식에서 고른 기록: 이름은 고치지 않는다 */
+  withFood: boolean;
+  /** 남긴 사람 이름(내가 남겼으면 null) */
+  by: string | null;
+  mine: boolean;
+};
+
 // 진행 중인 먹이기 타이머 (S16 모유, S17 분유)
 export type SheetTimer = {
   id: string;
@@ -52,9 +80,13 @@ export function RecordSheet({
   initialChildId,
   foods,
   timers,
+  editing,
+  editMissing,
   serverNow,
   mode,
 }: {
+  editing: SheetEdit | null;
+  editMissing: boolean;
   kids: SheetKid[];
   initialChildId: string | null;
   foods: SheetFood[];
@@ -74,10 +106,10 @@ export function RecordSheet({
 
   return (
     <Sheet
-      title="기록하기"
+      title={editing || editMissing ? "기록 고치기" : "기록하기"}
       onClose={close}
       titleAside={
-        kids.length > 1 && child ? (
+        !editing && !editMissing && kids.length > 1 && child ? (
           <button
             type="button"
             aria-expanded={kidListOpen}
@@ -110,7 +142,14 @@ export function RecordSheet({
         </div>
       )}
 
-      {!child ? (
+      {editMissing ? (
+        <Card className="items-center gap-2 py-8 text-center">
+          <p className="text-lg font-semibold break-keep">기록을 찾을 수 없어요</p>
+          <p className="text-sm text-muted break-keep">지워졌거나 우리 집 기록이 아니에요.</p>
+        </Card>
+      ) : editing && onClient ? (
+        <EditFeedBody key={editing.id} record={editing} child={child} />
+      ) : !child ? (
         <Card className="items-center gap-4 py-8 text-center">
           <p className="text-lg font-semibold break-keep">아이를 먼저 추가해 주세요</p>
           <Link href="/children/new" className={buttonClass.primary}>
@@ -131,6 +170,18 @@ export function RecordSheet({
       )}
     </Sheet>
   );
+}
+
+// <form action>은 보낸 뒤 칸을 모두 비운다(React 19). 같은 기록 알림 · 오류 뒤에도 고른 시각 · 메뉴 · 메모가
+// 그대로 남아야 하므로 직접 보낸다. 누른 버튼의 이름 · 값(confirm_duplicate)도 함께 보낸다
+function submitKeepingFields(
+  e: React.FormEvent<HTMLFormElement>,
+  action: (formData: FormData) => void,
+) {
+  e.preventDefault();
+  const submitter = (e.nativeEvent as SubmitEvent).submitter;
+  const formData = new FormData(e.currentTarget, submitter);
+  startTransition(() => action(formData));
 }
 
 function noopSubscribe() {
@@ -235,6 +286,13 @@ function FeedSheetBody({
       : choice.type === "custom"
         ? customKind
         : choice.type;
+  // 같은 기록 알림 (S42): 저장 뒤 고른 것을 바꾸면 알림을 접는다(바뀐 내용은 다시 [저장]해서 새로 묻는다)
+  const router = useRouter();
+  const [changes, setChanges] = useState(0);
+  const [submittedAt, setSubmittedAt] = useState(-1);
+  const [opening, startOpening] = useTransition();
+  const duplicate = state.status === "duplicate" && changes === submittedAt ? state : null;
+
   // 진행 중인 수유가 있으면 새 모유는 시작하지 않는다 (묻기는 S18)
   const blocked = Boolean(timer) && (choice?.type === "breast" || choice?.type === "formula");
 
@@ -242,8 +300,16 @@ function FeedSheetBody({
     <>
     {timer && <RunningTimer timer={timer} serverNow={serverNow} />}
     <form
-      action={action}
-      onSubmit={() => choice && writeMemory(child.id, choice)}
+      onSubmit={(e) => {
+        if (choice) writeMemory(child.id, choice);
+        setSubmittedAt(changes);
+        submitKeepingFields(e, action);
+      }}
+      onChange={() => setChanges((n) => n + 1)}
+      onClickCapture={(e) => {
+        const button = (e.target as HTMLElement).closest("button");
+        if (button?.type === "button" && !button.dataset.duplicate) setChanges((n) => n + 1);
+      }}
       className="flex flex-col gap-5"
     >
       <input type="hidden" name="child_id" value={child.id} />
@@ -428,17 +494,165 @@ function FeedSheetBody({
       {/* [저장]은 시트 맨 아래에 붙어 있어 스크롤하지 않아도 누를 수 있다 (+ → [저장] 2번, 지킬 것 2) */}
       <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
         {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
+        {duplicate ? (
+          <div role="alert" className="flex flex-col gap-3 rounded-field border border-line bg-card p-4">
+            <p className="text-base font-semibold break-keep">{duplicate.message}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="submit"
+                name="confirm_duplicate"
+                value="1"
+                data-duplicate="1"
+                disabled={pending || opening}
+                className={buttonClass.secondary}
+              >
+                {pending ? "저장 중…" : "따로 저장"}
+              </button>
+              <button
+                type="button"
+                data-duplicate="1"
+                disabled={pending || opening}
+                onClick={() =>
+                  startOpening(async () => {
+                    await chooseDuplicateEdit(duplicate.recordId, duplicate.kind);
+                    router.replace(`/record?edit=${duplicate.recordId}`);
+                  })
+                }
+                className={buttonClass.primary}
+              >
+                {opening ? "여는 중…" : "그 기록 고치기"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="submit"
+            disabled={pending || !choice || time.future || blocked}
+            className={buttonClass.primary}
+          >
+            {pending ? "저장 중…" : "저장"}
+          </button>
+        )}
+      </div>
+    </form>
+    </>
+  );
+}
+
+// ── 먹이기 기록 고치기 (S42, Q48 · Q11) ─────────────────────────────
+// 기록하기 시트의 고치기 모드. 종류 · 아이 · 준비된 이유식은 그대로 두고 시각 · 메뉴 · ml · 메모만 고친다.
+// 종류 바꾸기 · 지우기는 S26 · S21. 고쳐도 알림은 보내지 않는다 [가정]
+function EditFeedBody({ record, child }: { record: SheetEdit; child: SheetKid | null }) {
+  const [state, action, pending] = useActionState<TimerActionState, FormData>(editFeed, {
+    status: "idle",
+  });
+  const startMs = new Date(record.startedAt).getTime();
+  const endMs = new Date(record.endedAt ?? record.startedAt).getTime();
+  const start = useTimePicker(startMs);
+  const end = useTimePicker(endMs);
+  // 휠은 분까지만 고른다. 시각을 건드리지 않았으면 원래 시각(초까지)을 그대로 보낸다
+  const [startLocal] = useState(() => localMinute(startMs));
+  const [endLocal] = useState(() => localMinute(endMs));
+  const keepStart = start.chip === "wheel" && start.atLocal === startLocal;
+  const keepEnd = end.chip === "wheel" && end.atLocal === endLocal;
+  const timer = record.kind === "breast" || record.kind === "formula";
+  const ended = timer && record.endedAt !== null;
+  const editableMenu = !timer && !record.withFood;
+  const what =
+    record.kind === "breast"
+      ? `모유 수유${record.sides.length ? `(${record.sides.map((s) => SIDE_LABEL[s]).join("→")})` : ""}`
+      : record.kind === "formula"
+        ? "분유"
+        : record.withFood && record.menu
+          ? `${KIND_LABEL[record.kind]} · ${record.menu}`
+          : KIND_LABEL[record.kind];
+
+  return (
+    <form onSubmit={(e) => submitKeepingFields(e, action)} className="flex flex-col gap-5">
+      <input type="hidden" name="record_id" value={record.id} />
+      <input type="hidden" name="time_chip" value={start.chip} />
+      <input type="hidden" name="at" value={start.chip === "wheel" ? start.atLocal : ""} />
+      <input type="hidden" name="keep_start" value={keepStart ? record.startedAt : ""} />
+      {ended && (
+        <>
+          <input type="hidden" name="has_end" value="1" />
+          <input type="hidden" name="keep_end" value={keepEnd ? (record.endedAt ?? "") : ""} />
+          <input type="hidden" name="end_chip" value={end.chip} />
+          <input type="hidden" name="end_at" value={end.chip === "wheel" ? end.atLocal : ""} />
+        </>
+      )}
+
+      <Card className="gap-1">
+        <p className="text-lg font-bold break-keep">
+          {child ? `${callingName(child.nickname)} · ` : ""}
+          {what}
+          {timer && !ended ? " · 진행 중" : ""}
+        </p>
+        <p className="text-sm text-muted break-keep">
+          {record.mine ? "내가" : withSubject(record.by ?? "다른 사람")} 남겼어요
+          {record.withFood ? " · 준비된 이유식에서 고른 기록은 이름을 고치지 않아요" : ""}
+        </p>
+      </Card>
+
+      {editableMenu && (
+        <Field label="메뉴 (선택)">
+          <input
+            name="menu"
+            maxLength={FEED_MENU_MAX}
+            defaultValue={record.menu ?? ""}
+            autoComplete="off"
+            className={inputClass}
+          />
+        </Field>
+      )}
+
+      {record.kind === "formula" && ended && (
+        <Field label="먹인 양 (ml)">
+          <input
+            name="ml"
+            type="number"
+            inputMode="numeric"
+            min={FORMULA_ML_MIN}
+            max={FORMULA_ML_MAX}
+            step={1}
+            required
+            defaultValue={record.ml ?? ""}
+            className={inputClass}
+          />
+        </Field>
+      )}
+
+      <TimeSection time={start} label={timer ? "시작한 시각" : "먹인 시각"} />
+      {ended && <TimeSection time={end} label="끝난 시각" />}
+
+      <Field label="메모 (선택)">
+        <textarea
+          name="memo"
+          rows={2}
+          maxLength={FEED_MEMO_MAX}
+          defaultValue={record.memo ?? ""}
+          className={`${inputClass} py-3`}
+        />
+      </Field>
+
+      <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
+        {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
         <button
           type="submit"
-          disabled={pending || !choice || time.future || blocked}
+          disabled={pending || start.future || (ended && end.future)}
           className={buttonClass.primary}
         >
           {pending ? "저장 중…" : "저장"}
         </button>
       </div>
     </form>
-    </>
   );
+}
+
+// 한국 시간 "YYYY-MM-DDTHH:mm" (휠이 보내는 꼴과 같게)
+function localMinute(ms: number) {
+  const p = kstParts(ms);
+  return `${p.day}T${pad(p.h)}:${pad(p.m)}`;
 }
 
 // ── 진행 중인 수유 (S16, F3): "모유 수유 중 · 12분째 · 지금 왼쪽" ─────────────────
@@ -571,10 +785,13 @@ function agoLabel(ms: number, now: number) {
 
 type Wheel = { day: string; h: number; m: number };
 
-function useTimePicker() {
+// initialMs: 고치기 모드(S42)에서 그 기록의 시각으로 시작한다
+function useTimePicker(initialMs?: number) {
   const [now, setNow] = useState(() => Date.now());
-  const [chip, setChip] = useState<TimeChip>("now");
-  const [wheel, setWheel] = useState<Wheel | null>(null);
+  const [chip, setChip] = useState<TimeChip>(initialMs === undefined ? "now" : "wheel");
+  const [wheel, setWheel] = useState<Wheel | null>(() =>
+    initialMs === undefined ? null : kstParts(initialMs),
+  );
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000);
@@ -613,7 +830,7 @@ type TimePicker = ReturnType<typeof useTimePicker>;
 const selectClass =
   "min-h-13 min-w-0 flex-1 appearance-none rounded-field border border-line bg-card px-3 text-center text-lg text-ink focus:border-coral focus:outline-none disabled:text-faint";
 
-function TimeSection({ time }: { time: TimePicker }) {
+function TimeSection({ time, label = "시각" }: { time: TimePicker; label?: string }) {
   const { now, today, shown, chip } = time;
   const dateRef = useRef<HTMLInputElement>(null);
   const isFuture = (w: Wheel) => kstMs(w.day, w.h, w.m) > now + 60_000;
@@ -628,7 +845,7 @@ function TimeSection({ time }: { time: TimePicker }) {
 
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="mb-3 text-base font-medium">시각</legend>
+      <legend className="mb-3 text-base font-medium">{label}</legend>
 
       <div className="-mx-5 flex gap-2 overflow-x-auto px-5">
         {TIME_CHIPS.map((c) => (

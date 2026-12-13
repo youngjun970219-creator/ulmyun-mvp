@@ -5,6 +5,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { withObject, withSubject } from "@/lib/names";
 import {
   afterFeedSaved,
   afterSideSwitched,
@@ -25,7 +26,11 @@ import {
   type TimeChip,
 } from "./feed";
 
-export type FeedFormState = { status: "idle" } | { status: "error"; message: string };
+export type FeedFormState =
+  | { status: "idle" }
+  | { status: "error"; message: string }
+  // 같은 기록 알림 (S42): 저장하지 않고 그 기록을 알려 준다
+  | { status: "duplicate"; message: string; recordId: string; kind: FeedKind };
 
 const FUTURE = `${FUTURE_MESSAGE}.`;
 const EMPTY = "남은 개수가 없어요. 목록을 다시 확인해 주세요.";
@@ -71,20 +76,23 @@ export async function recordFeed(
     return { status: "error", message: `메모는 ${FEED_MEMO_MAX}자까지 적을 수 있어요.` };
   }
 
-  // 시각 (S41a): 빠른 칩이면 저장하는 순간에서 N분 전, 휠이면 고른 한국 시각. "지금"은 비워 보내고 DB가 지금 시각을 쓴다
-  let startedAt: Date | null = null;
-  if (chip === "wheel") {
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) return { status: "error", message: BAD_TIME };
-    startedAt = new Date(`${at}:00+09:00`);
-    if (Number.isNaN(startedAt.getTime())) return { status: "error", message: BAD_TIME };
-    if (startedAt.getTime() > Date.now() + 60_000) return { status: "error", message: FUTURE };
-  } else {
-    const quick = TIME_CHIPS.find((c) => c.key === chip);
-    if (!quick) return { status: "error", message: BAD_TIME };
-    if (quick.minutes > 0) startedAt = new Date(Date.now() - quick.minutes * 60_000);
-  }
+  const time = readTime(chip, at);
+  if (!time.ok) return { status: "error", message: time.message };
+  const startedAt = time.date;
 
   const supabase = await createClient();
+
+  // 같은 기록 알림 (S42): 같은 아이 · 같은 종류 · 시각 앞뒤 2분 · 숨기지 않은 기록이 있으면 저장하지 않고 묻는다.
+  // 같은 사람이 남긴 것도 묻는다 [slices 제안]. [따로 저장]은 confirm_duplicate=1로 다시 보낸다
+  const confirmed = formData.get("confirm_duplicate") === "1";
+  const duplicate = await findDuplicate(childId, kind, startedAt ?? new Date(), user.id);
+  if (duplicate && !confirmed) return duplicate;
+  if (duplicate && confirmed) {
+    await supabase.rpc("log_event", {
+      event_name: "duplicate_prompted",
+      event_props: { kind, answer: "save_separately", existing_record_id: duplicate.recordId },
+    });
+  }
 
   // 모유(S16) · 분유(S17): 시작만 남긴다. 끝은 진행 중 표시의 [끝]에서
   if (kind === "breast" || kind === "formula") {
@@ -143,6 +151,164 @@ export async function recordFeed(
     timeChip: chip,
   });
   return goHome(childId);
+}
+
+// 시각 (S41a): 빠른 칩이면 저장하는 순간에서 N분 전, 휠이면 고른 한국 시각. "지금"은 null(DB가 지금 시각을 쓴다)
+function readTime(
+  chip: TimeChip,
+  at: string,
+): { ok: true; date: Date | null } | { ok: false; message: string } {
+  if (chip === "wheel") {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) return { ok: false, message: BAD_TIME };
+    const date = new Date(`${at}:00+09:00`);
+    if (Number.isNaN(date.getTime())) return { ok: false, message: BAD_TIME };
+    if (date.getTime() > Date.now() + 60_000) return { ok: false, message: FUTURE };
+    return { ok: true, date };
+  }
+  const quick = TIME_CHIPS.find((c) => c.key === chip);
+  if (!quick) return { ok: false, message: BAD_TIME };
+  return { ok: true, date: quick.minutes > 0 ? new Date(Date.now() - quick.minutes * 60_000) : null };
+}
+
+const DUP_KIND_WORD: Record<FeedKind, string> = {
+  puree: "이유식",
+  meal: "밥",
+  snack: "간식",
+  breast: "모유 수유",
+  formula: "분유",
+};
+
+// "1분 전에 엄마가 분유 140ml를 남겼어요" (S42, 11 4-1). 사실만 쓴다
+async function findDuplicate(
+  childId: string,
+  kind: FeedKind,
+  at: Date,
+  userId: string,
+): Promise<Extract<FeedFormState, { status: "duplicate" }> | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("records")
+    .select("id, household_id, started_at, menu, detail, created_by")
+    .eq("child_id", childId)
+    .eq("kind", kind)
+    .is("deleted_at", null)
+    .gte("started_at", new Date(at.getTime() - 120_000).toISOString())
+    .lte("started_at", new Date(at.getTime() + 120_000).toISOString())
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .returns<
+      {
+        id: string;
+        household_id: string;
+        started_at: string;
+        menu: string | null;
+        detail: Record<string, unknown> | null;
+        created_by: string;
+      }[]
+    >();
+  const found = data?.[0];
+  if (!found) return null;
+
+  const { data: who } = await supabase
+    .from("members")
+    .select("display_name")
+    .eq("household_id", found.household_id)
+    .eq("user_id", found.created_by)
+    .maybeSingle();
+  const minutes = Math.floor((Date.now() - new Date(found.started_at).getTime()) / 60_000);
+  const ago = minutes < 1 ? "방금" : `${minutes}분 전에`;
+  const subject =
+    found.created_by === userId ? "내가" : withSubject(who?.display_name ?? "다른 사람");
+  const ml = typeof found.detail?.ml === "number" ? found.detail.ml : null;
+  const what =
+    kind === "formula" && ml ? `분유 ${ml}ml를` : withObject(found.menu ?? DUP_KIND_WORD[kind]);
+  return {
+    status: "duplicate",
+    message: `${ago} ${subject} ${what} 남겼어요`,
+    recordId: found.id,
+    kind,
+  };
+}
+
+// [그 기록 고치기]를 골랐을 때 (S42). 새 기록은 남기지 않고, 화면이 그 기록의 고치기 시트로 바뀐다
+export async function chooseDuplicateEdit(existingRecordId: string, kind: FeedKind) {
+  const { user } = await getCurrentMember();
+  if (!user) redirect("/login");
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "duplicate_prompted",
+    event_props: { kind, answer: "edit_existing", existing_record_id: existingRecordId },
+  });
+}
+
+// ── 먹이기 기록 고치기 (S42, Q48 · Q11): 누구나 언제든. 진행 중인 수유는 시작한 사람만 (DB가 막는다) ──
+
+export async function editFeed(
+  _prev: TimerActionState,
+  formData: FormData,
+): Promise<TimerActionState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const recordId = String(formData.get("record_id") ?? "");
+  const start = readTime(
+    String(formData.get("time_chip") ?? "now") as TimeChip,
+    String(formData.get("at") ?? ""),
+  );
+  if (!start.ok) return { status: "error", message: start.message };
+  // 시각을 건드리지 않았으면 원래 시각(초까지)을 그대로 둔다. 휠은 분까지만 고르기 때문
+  const startedAt = readIso(formData.get("keep_start")) ?? start.date ?? new Date();
+  let endedAt: Date | null = null;
+  if (formData.get("has_end") === "1") {
+    const end = readTime(
+      String(formData.get("end_chip") ?? "now") as TimeChip,
+      String(formData.get("end_at") ?? ""),
+    );
+    if (!end.ok) return { status: "error", message: end.message };
+    endedAt = readIso(formData.get("keep_end")) ?? end.date ?? new Date();
+  }
+  const menu = formData.has("menu") ? String(formData.get("menu") ?? "").trim() : null;
+  const memo = String(formData.get("memo") ?? "").trim();
+  if (menu && menu.length > FEED_MENU_MAX) {
+    return { status: "error", message: `메뉴는 ${FEED_MENU_MAX}자까지 적을 수 있어요.` };
+  }
+  if (memo.length > FEED_MEMO_MAX) {
+    return { status: "error", message: `메모는 ${FEED_MEMO_MAX}자까지 적을 수 있어요.` };
+  }
+  let ml: number | null = null;
+  if (formData.has("ml")) {
+    ml = Number(String(formData.get("ml")).trim());
+    if (!Number.isInteger(ml) || ml < FORMULA_ML_MIN || ml > FORMULA_ML_MAX) {
+      return { status: "error", message: `먹인 양을 ${FORMULA_ML_MIN}~${FORMULA_ML_MAX}ml 사이 숫자로 적어 주세요.` };
+    }
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("edit_feed", {
+    p_record_id: recordId,
+    p_started_at: startedAt.toISOString(),
+    p_ended_at: endedAt?.toISOString() ?? null,
+    p_menu: menu,
+    p_ml: ml,
+    p_memo: memo || null,
+  });
+  if (error?.code === "22008") return { status: "error", message: FUTURE };
+  if (error?.code === "23514") {
+    return { status: "error", message: "끝난 시각은 시작한 시각보다 앞설 수 없어요." };
+  }
+  if (error?.code === "42501") {
+    return { status: "error", message: "진행 중인 수유는 시작한 사람만 고칠 수 있어요." };
+  }
+  const saved = Array.isArray(data) ? data[0] : null;
+  if (error || !saved) return { status: "error", message: SAVE_FAILED };
+  return goHome(saved.child_id);
+}
+
+function readIso(value: FormDataEntryValue | null) {
+  if (typeof value !== "string" || !value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 // 홈에서 방금 남긴 아이가 보이게 하고, 시트 주소(/record)를 홈으로 바꿔 둔다. 뒤로 가기로 시트가 다시 열리지 않게

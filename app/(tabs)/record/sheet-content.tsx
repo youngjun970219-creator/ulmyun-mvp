@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { SELECTED_CHILD_COOKIE } from "@/lib/selected-child";
 import { readSides } from "@/lib/child-status";
-import { RecordSheet, type SheetTimer } from "./record-sheet";
+import { RecordSheet, type SheetEdit, type SheetTimer } from "./record-sheet";
 
 // 서버가 시트를 그린 시각. 진행 중 "N분째"를 이 시각부터 센다(화면에서 1분마다 다시 센다)
 function readNow() {
@@ -18,7 +18,8 @@ export async function RecordSheetContent({
   searchParams,
   mode,
 }: {
-  searchParams: Promise<{ child?: string }>;
+  // edit: 고칠 기록 번호 (S42 [그 기록 고치기])
+  searchParams: Promise<{ child?: string; edit?: string }>;
   mode: "modal" | "page";
 }) {
   const { user, member } = await getCurrentMember();
@@ -27,7 +28,7 @@ export async function RecordSheetContent({
 
   const supabase = await createClient();
   const [
-    { child: wanted },
+    { child: wanted, edit: editId },
     cookieStore,
     { data: kids },
     { data: foods },
@@ -102,10 +103,53 @@ export async function RecordSheetContent({
     ]),
   );
 
+  // 고치기 모드 (S42): 먹이기 기록 하나. 같은 집 것만 읽힌다(RLS)
+  let editing: SheetEdit | null = null;
+  if (editId) {
+    const { data: rec } = await supabase
+      .from("records")
+      .select("id, child_id, kind, started_at, ended_at, menu, memo, detail, prepared_food_id, created_by")
+      .eq("id", editId)
+      .is("deleted_at", null)
+      .in("kind", ["puree", "meal", "snack", "breast", "formula"])
+      .maybeSingle<{
+        id: string;
+        child_id: string;
+        kind: SheetEdit["kind"];
+        started_at: string;
+        ended_at: string | null;
+        menu: string | null;
+        memo: string | null;
+        detail: Record<string, unknown> | null;
+        prepared_food_id: string | null;
+        created_by: string;
+      }>();
+    if (rec) {
+      editing = {
+        id: rec.id,
+        childId: rec.child_id,
+        kind: rec.kind,
+        startedAt: rec.started_at,
+        endedAt: rec.ended_at,
+        menu: rec.menu,
+        memo: rec.memo,
+        ml: typeof rec.detail?.ml === "number" ? rec.detail.ml : null,
+        sides: readSides(rec.detail?.sides),
+        withFood: rec.prepared_food_id !== null,
+        by: rec.created_by === user.id ? null : (nameOf.get(rec.created_by) ?? null),
+        mine: rec.created_by === user.id,
+      };
+    }
+  }
+
   const list = kids ?? [];
   const savedId = cookieStore.get(SELECTED_CHILD_COOKIE)?.value;
   const child =
-    list.find((k) => k.id === wanted) ?? list.find((k) => k.id === savedId) ?? list[0] ?? null;
+    list.find((k) => k.id === editing?.childId) ??
+    list.find((k) => k.id === wanted) ??
+    list.find((k) => k.id === savedId) ??
+    list[0] ??
+    null;
 
   return (
     <RecordSheet
@@ -113,6 +157,8 @@ export async function RecordSheetContent({
       initialChildId={child?.id ?? null}
       foods={foods ?? []}
       timers={timers}
+      editing={editing}
+      editMissing={Boolean(editId) && !editing}
       serverNow={readNow()}
       mode={mode}
     />
