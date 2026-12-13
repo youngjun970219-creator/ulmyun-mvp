@@ -3,11 +3,11 @@ import { createClient } from "@/lib/supabase/server";
 import { callingName, withObject, withSubject } from "@/lib/names";
 import { notifyHousehold } from "@/lib/push";
 
-// 먹이기 기록을 저장한 뒤 할 일 (S15 기록 화면 · S43 홈 [먹였어요]가 같이 쓴다)
+// 먹이기 기록을 저장한 뒤 할 일 (S41a 기록하기 시트 · S43 홈 [먹였어요]가 같이 쓴다)
 // 1) 테스트 숫자 record_created 2) 같은 집 사람에게 사실만 알림. 알림이 실패해도 기록은 그대로 둔다
 
 export type FeedKind = "puree" | "meal" | "snack";
-export type FeedFrom = "home" | "tab" | "home_food_card";
+export type FeedFrom = "sheet" | "home_food_card";
 
 const KIND_WORD: Record<FeedKind, string> = { puree: "이유식", meal: "밥", snack: "간식" };
 
@@ -33,6 +33,7 @@ export async function afterFeedSaved(input: {
   fedAt: Date;
   savedAt: number;
   from: FeedFrom;
+  timeChip?: string;
 }) {
   const supabase = await createClient();
 
@@ -43,6 +44,7 @@ export async function afterFeedSaved(input: {
       record_id: input.recordId,
       kind: input.kind,
       from: input.from,
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
       with_food: input.withFood,
       delay_min: Math.max(0, Math.round((input.savedAt - input.fedAt.getTime()) / 60_000)),
     },

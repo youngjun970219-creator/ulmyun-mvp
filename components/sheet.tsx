@@ -6,10 +6,13 @@ import { X } from "lucide-react";
 // 아래에서 올라오는 시트. ✕, 바깥 누르기, Esc, 손잡이를 아래로 끌기로 닫는다
 export function Sheet({
   title,
+  titleAside,
   children,
   onClose,
 }: {
   title: string;
+  // 제목 옆에 붙는 것 (기록하기 시트의 아이 이름 버튼, S41a)
+  titleAside?: ReactNode;
   children: ReactNode;
   onClose: () => void;
 }) {
@@ -69,7 +72,10 @@ export function Sheet({
           <span aria-hidden className="h-1.5 w-10 rounded-full bg-faint" />
         </div>
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">{title}</h2>
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="shrink-0 text-xl font-bold">{title}</h2>
+            {titleAside}
+          </div>
           <button
             ref={closeRef}
             type="button"

@@ -1,22 +1,30 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { afterFeedSaved } from "@/lib/feed-after-save";
 import { SELECTED_CHILD_COOKIE, SELECTED_CHILD_MAX_AGE } from "@/lib/selected-child";
-import { FEED_MEMO_MAX, FEED_MENU_MAX, type FeedKind } from "./feed";
+import {
+  FEED_MEMO_MAX,
+  FEED_MENU_MAX,
+  FUTURE_MESSAGE,
+  TIME_CHIPS,
+  type FeedKind,
+  type TimeChip,
+} from "./feed";
 
 export type FeedFormState = { status: "idle" } | { status: "error"; message: string };
 
-const FUTURE = "아직 오지 않은 시각이에요. 먹인 시각을 한 번 더 확인해 주세요.";
+const FUTURE = `${FUTURE_MESSAGE}.`;
 const EMPTY = "남은 개수가 없어요. 목록을 다시 확인해 주세요.";
 const SAVE_FAILED = "저장하지 못했어요. 잠시 후 다시 눌러 주세요.";
+const BAD_TIME = "먹인 시각을 다시 골라 주세요.";
 const KINDS: FeedKind[] = ["puree", "meal", "snack"];
 
-// 이유식·밥·간식 기록 (S15). 기록 저장과 준비된 이유식 1개 줄이기는 DB 함수 record_feed()가 한 번에 한다.
-// 저장하면 남긴 사람을 뺀 구성원에게 사실만 알린다 (Q10, 지킬 것 3)
+// 기록하기 시트의 먹이기 칸 (S15 칸 · S41a 시트). 기록 저장과 준비된 이유식 1개 줄이기는
+// DB 함수 record_feed()가 한 번에 한다. 저장하면 남긴 사람을 뺀 구성원에게 사실만 알린다 (Q10, 지킬 것 3)
 export async function recordFeed(
   _prev: FeedFormState,
   formData: FormData,
@@ -31,8 +39,8 @@ export async function recordFeed(
   const custom = formData.get("custom") === "1";
   const menu = String(formData.get("menu") ?? "").trim();
   const memo = String(formData.get("memo") ?? "").trim();
+  const chip = String(formData.get("time_chip") ?? "now") as TimeChip;
   const at = String(formData.get("at") ?? "");
-  const from = formData.get("from") === "home" ? "home" : "tab";
 
   if (!childId || !KINDS.includes(kind)) {
     return { status: "error", message: "무엇을 먹였는지 골라 주세요." };
@@ -48,17 +56,17 @@ export async function recordFeed(
     return { status: "error", message: `메모는 ${FEED_MEMO_MAX}자까지 적을 수 있어요.` };
   }
 
-  // 시각을 바꾸지 않았으면 비워 보내고 DB가 지금 시각을 쓴다. 바꿨으면 한국 시간으로 읽는다
+  // 시각 (S41a): 빠른 칩이면 저장하는 순간에서 N분 전, 휠이면 고른 한국 시각. "지금"은 비워 보내고 DB가 지금 시각을 쓴다
   let startedAt: Date | null = null;
-  if (at) {
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) {
-      return { status: "error", message: "먹인 시각을 다시 골라 주세요." };
-    }
+  if (chip === "wheel") {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) return { status: "error", message: BAD_TIME };
     startedAt = new Date(`${at}:00+09:00`);
-    if (Number.isNaN(startedAt.getTime())) {
-      return { status: "error", message: "먹인 시각을 다시 골라 주세요." };
-    }
+    if (Number.isNaN(startedAt.getTime())) return { status: "error", message: BAD_TIME };
     if (startedAt.getTime() > Date.now() + 60_000) return { status: "error", message: FUTURE };
+  } else {
+    const quick = TIME_CHIPS.find((c) => c.key === chip);
+    if (!quick) return { status: "error", message: BAD_TIME };
+    if (quick.minutes > 0) startedAt = new Date(Date.now() - quick.minutes * 60_000);
   }
 
   const supabase = await createClient();
@@ -87,7 +95,8 @@ export async function recordFeed(
     withFood: Boolean(foodId),
     fedAt: startedAt ?? new Date(savedAt),
     savedAt,
-    from,
+    from: "sheet",
+    timeChip: chip,
   });
 
   // 홈에서 방금 남긴 아이가 보이게 한다
@@ -97,5 +106,6 @@ export async function recordFeed(
     sameSite: "lax",
     httpOnly: true,
   });
-  redirect("/");
+  // 시트 주소(/record)를 홈으로 바꿔 둔다. 뒤로 가기로 시트가 다시 열리지 않게
+  redirect("/", RedirectType.replace);
 }

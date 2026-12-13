@@ -28,10 +28,10 @@ const FEED_LABEL: Record<string, string> = {
 };
 const DIAPER_LABEL = { pee: "소변", poo: "대변", both: "소변·대변" } as const;
 
-// 기록 버튼: 수유는 이 아이의 기록 화면(S15, Q47). 잠·기저귀는 S41a·S20·S22 전까지 "곧 열려요",
+// 기록 버튼: 수유는 이 아이로 기록하기 시트를 연다(S41a). 잠·기저귀는 시트에 그 종류가 생기는 S20·S22 전까지 "곧 열려요",
 // 성장은 S24 전까지 /growth "곧 열려요" (12/11 사용자 결정, Q36과 같게)
 const RECORD_BUTTONS: { label: string; href: (childId: string) => string; icon: LucideIcon }[] = [
-  { label: "수유", href: (id) => `/record/${id}?from=home`, icon: Milk },
+  { label: "수유", href: (id) => `/record?child=${id}`, icon: Milk },
   { label: "잠", href: () => "/record/soon", icon: Moon },
   { label: "기저귀", href: () => "/record/soon", icon: Droplets },
   { label: "성장", href: () => "/growth", icon: Ruler },
@@ -119,6 +119,7 @@ export function ChildCard({
         <StatusCell
           icon={Milk}
           label="먹이기"
+          href={`/record?child=${childId}`}
           big={
             feed
               ? feeding
@@ -195,19 +196,22 @@ function feedText(feed: NonNullable<ChildStatus["feed"]>) {
   return `${name}${by}${today}`;
 }
 
+// href가 있으면 칸을 눌러 그 종류의 기록하기 시트를 연다 (S41a: 먹이기. 기저귀·잠·약은 그 종류를 만드는 슬라이스에서)
 function StatusCell({
   icon: Icon,
   label,
   big,
   small,
+  href,
 }: {
   icon: LucideIcon;
   label: string;
   big: string | null;
   small: string | null;
+  href?: string;
 }) {
-  return (
-    <li className="flex min-h-24 flex-col gap-1 rounded-field border border-line px-3 py-3">
+  const body = (
+    <>
       <span className="flex items-center gap-1.5 text-sm font-semibold text-muted">
         <Icon aria-hidden size={16} />
         {label}
@@ -221,6 +225,18 @@ function StatusCell({
         </>
       ) : (
         <span className="text-base font-semibold text-faint">아직 없어요</span>
+      )}
+    </>
+  );
+  const box = "flex min-h-24 flex-col gap-1 rounded-field border border-line px-3 py-3";
+  return (
+    <li className={href ? "flex" : box}>
+      {href ? (
+        <Link href={href} className={`${box} w-full min-w-0 active:bg-soft`}>
+          {body}
+        </Link>
+      ) : (
+        body
       )}
     </li>
   );

@@ -1,6 +1,19 @@
-// 이유식·밥·간식 기록 (S15) 공통 값. 서버 동작과 화면이 같이 쓴다
+// 기록하기 시트 (S15 먹이기 칸 · S41a 시트 틀) 공통 값. 서버 동작과 화면이 같이 쓴다
 export type FeedKind = "puree" | "meal" | "snack";
 
 // records 표의 칸 제한과 같게 (S14 마이그레이션)
 export const FEED_MENU_MAX = 40;
 export const FEED_MEMO_MAX = 500;
+
+// 시각 빠른 칩 (S41a, Q34). 휠로 고르면 "wheel"
+export const TIME_CHIPS = [
+  { key: "now", label: "지금", minutes: 0 },
+  { key: "5", label: "5분 전", minutes: 5 },
+  { key: "15", label: "15분 전", minutes: 15 },
+  { key: "30", label: "30분 전", minutes: 30 },
+  { key: "60", label: "1시간 전", minutes: 60 },
+] as const;
+export type TimeChip = (typeof TIME_CHIPS)[number]["key"] | "wheel";
+
+// 미래 시각은 고를 수 없다 (Q12)
+export const FUTURE_MESSAGE = "아직 오지 않은 시간은 고를 수 없어요";

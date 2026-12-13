@@ -1,0 +1,516 @@
+"use client";
+
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CalendarDays, ChevronDown, Cookie, CookingPot, PenLine, Soup } from "lucide-react";
+import { Sheet } from "@/components/sheet";
+import { Card, ErrorText, Field, Loading, buttonClass, inputClass } from "@/components/ui";
+import { callingName } from "@/lib/names";
+import { recordFeed, type FeedFormState } from "./actions";
+import {
+  FEED_MEMO_MAX,
+  FEED_MENU_MAX,
+  FUTURE_MESSAGE,
+  TIME_CHIPS,
+  type FeedKind,
+  type TimeChip,
+} from "./feed";
+
+export type SheetKid = { id: string; nickname: string };
+export type SheetFood = { id: string; name: string; count: number };
+
+// 기록하기 시트 (S41a, 11 4-1): ✕ · "기록하기" · 아이 이름 / 종류 칩 / 종류별 칸 / 시각 / [저장].
+// 가운데 + · 홈 수유 버튼 · 홈 먹이기 칸이 연다. 종류 칩은 만든 종류만 보인다(지금은 수유 = S15 이유식·밥·간식)
+export function RecordSheet({
+  kids,
+  initialChildId,
+  foods,
+  mode,
+}: {
+  kids: SheetKid[];
+  initialChildId: string | null;
+  foods: SheetFood[];
+  // modal: 다른 화면 위에 뜬 시트(뒤로 가기로 닫음) / page: /record를 바로 연 경우(홈으로 닫음)
+  mode: "modal" | "page";
+}) {
+  const router = useRouter();
+  const [childId, setChildId] = useState(initialChildId);
+  const [kidListOpen, setKidListOpen] = useState(false);
+  // 이 기기에 남겨 둔 "마지막으로 고른 칸"은 브라우저에서만 읽을 수 있다
+  const onClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const child = kids.find((k) => k.id === childId) ?? null;
+
+  const close = () => (mode === "modal" ? router.back() : router.replace("/"));
+
+  return (
+    <Sheet
+      title="기록하기"
+      onClose={close}
+      titleAside={
+        kids.length > 1 && child ? (
+          <button
+            type="button"
+            aria-expanded={kidListOpen}
+            onClick={() => setKidListOpen((v) => !v)}
+            className="flex min-h-11 min-w-0 items-center gap-1 rounded-full bg-soft px-3 text-base font-semibold active:bg-line"
+          >
+            <span className="truncate">{child.nickname}</span>
+            <ChevronDown aria-hidden size={18} className="shrink-0" />
+            <span className="sr-only">아이 바꾸기</span>
+          </button>
+        ) : null
+      }
+    >
+      {kidListOpen && (
+        <div role="group" aria-label="기록할 아이" className="flex flex-wrap gap-2">
+          {kids.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              aria-pressed={k.id === childId}
+              onClick={() => {
+                setChildId(k.id);
+                setKidListOpen(false);
+              }}
+              className={`${buttonClass.small} ${k.id === childId ? "border-coral bg-coral-soft" : ""}`}
+            >
+              {k.nickname}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!child ? (
+        <Card className="items-center gap-4 py-8 text-center">
+          <p className="text-lg font-semibold break-keep">아이를 먼저 추가해 주세요</p>
+          <Link href="/children/new" className={buttonClass.primary}>
+            아이 추가
+          </Link>
+        </Card>
+      ) : !onClient ? (
+        <Loading />
+      ) : (
+        // 아이를 바꾸면 그 아이의 "마지막으로 고른 칸"으로 다시 시작한다
+        <FeedSheetBody key={child.id} child={child} foods={foods} />
+      )}
+    </Sheet>
+  );
+}
+
+function noopSubscribe() {
+  return () => {};
+}
+
+// ── 먹이기 칸 (S15에서 옮김) ─────────────────────────────
+
+type Choice =
+  | { type: "food"; food: SheetFood }
+  | { type: "meal" }
+  | { type: "snack" }
+  | { type: "custom" };
+type Remembered = { type: "food"; foodId: string } | { type: "meal" } | { type: "snack" };
+
+const KIND_LABEL: Record<FeedKind, string> = { puree: "이유식", meal: "밥", snack: "간식" };
+const memoryKey = (childId: string) => `ulmyun:last-feed:${childId}`;
+
+// 마지막으로 고른 칸 (이 기기 · 아이마다) [가정]. 그 이유식이 다 떨어졌으면 고르지 않은 채로 연다.
+// 직접 쓰기는 메뉴를 다시 적어야 해서 남기지 않는다
+function readMemory(childId: string, foods: SheetFood[]): Choice | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(memoryKey(childId)) ?? "null") as Remembered | null;
+    if (!saved) return null;
+    if (saved.type === "food") {
+      const food = foods.find((f) => f.id === saved.foodId);
+      return food ? { type: "food", food } : null;
+    }
+    return saved.type === "meal" || saved.type === "snack" ? { type: saved.type } : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeMemory(childId: string, choice: Choice) {
+  try {
+    if (choice.type === "custom") return;
+    const value: Remembered =
+      choice.type === "food" ? { type: "food", foodId: choice.food.id } : { type: choice.type };
+    localStorage.setItem(memoryKey(childId), JSON.stringify(value));
+  } catch {
+    // 저장 공간을 못 쓰는 브라우저면 기억하지 않는다
+  }
+}
+
+const tileClass = (selected: boolean) =>
+  `flex min-h-18 flex-col items-start justify-center gap-0.5 rounded-field border px-4 py-3 text-left transition-colors active:bg-soft ${
+    selected ? "border-coral bg-coral-soft ring-2 ring-coral" : "border-line bg-card"
+  }`;
+
+const chipClass = (selected: boolean) =>
+  `inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border px-4 text-base font-semibold transition-colors ${
+    selected ? "border-coral bg-coral text-white" : "border-line bg-card text-ink active:bg-soft"
+  }`;
+
+function FeedSheetBody({ child, foods }: { child: SheetKid; foods: SheetFood[] }) {
+  const [state, action, pending] = useActionState<FeedFormState, FormData>(recordFeed, {
+    status: "idle",
+  });
+  const [choice, setChoice] = useState<Choice | null>(() => readMemory(child.id, foods));
+  const [customKind, setCustomKind] = useState<FeedKind>("puree");
+  const time = useTimePicker();
+
+  const kind: FeedKind | null = !choice
+    ? null
+    : choice.type === "food"
+      ? "puree"
+      : choice.type === "custom"
+        ? customKind
+        : choice.type;
+
+  return (
+    <form
+      action={action}
+      onSubmit={() => choice && writeMemory(child.id, choice)}
+      className="flex flex-col gap-5"
+    >
+      <input type="hidden" name="child_id" value={child.id} />
+      <input type="hidden" name="kind" value={kind ?? ""} />
+      <input type="hidden" name="food_id" value={choice?.type === "food" ? choice.food.id : ""} />
+      <input type="hidden" name="custom" value={choice?.type === "custom" ? "1" : ""} />
+      <input type="hidden" name="time_chip" value={time.chip} />
+      <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
+
+      {/* 종류 칩: 수유 · 잠 · 기저귀 · 약 · 체온 · 활동 · 성장 · 노트 중 만든 것만 (S41a). 다른 종류는 각 슬라이스에서 더한다 */}
+      <div role="group" aria-label="기록 종류" className="-mx-5 flex gap-2 overflow-x-auto px-5">
+        <button type="button" aria-pressed className={chipClass(true)}>
+          수유
+        </button>
+      </div>
+
+      <section aria-label={`${callingName(child.nickname)} 먹인 것`} className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-3">
+          {foods.map((food) => {
+            const selected = choice?.type === "food" && choice.food.id === food.id;
+            return (
+              <button
+                key={food.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setChoice({ type: "food", food })}
+                className={tileClass(selected)}
+              >
+                <span className="flex items-center gap-1.5 text-lg font-semibold break-keep">
+                  <CookingPot aria-hidden size={18} className="shrink-0 text-coral" />
+                  {food.name}
+                </span>
+                <span className="text-sm text-muted">남은 {food.count}개</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            aria-pressed={choice?.type === "meal"}
+            onClick={() => setChoice({ type: "meal" })}
+            className={tileClass(choice?.type === "meal")}
+          >
+            <span className="flex items-center gap-1.5 text-lg font-semibold">
+              <Soup aria-hidden size={18} className="text-coral" />밥
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={choice?.type === "snack"}
+            onClick={() => setChoice({ type: "snack" })}
+            className={tileClass(choice?.type === "snack")}
+          >
+            <span className="flex items-center gap-1.5 text-lg font-semibold">
+              <Cookie aria-hidden size={18} className="text-coral" />
+              간식
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={choice?.type === "custom"}
+            onClick={() => setChoice({ type: "custom" })}
+            className={tileClass(choice?.type === "custom")}
+          >
+            <span className="flex items-center gap-1.5 text-lg font-semibold">
+              <PenLine aria-hidden size={18} className="text-coral" />
+              직접 쓰기
+            </span>
+          </button>
+        </div>
+        {foods.length === 0 && (
+          <p className="text-sm text-muted break-keep">
+            준비된 이유식이 없어요. 밥·간식이나 직접 쓰기로 남길 수 있어요.
+          </p>
+        )}
+
+        {choice && (
+          <p className="text-base font-semibold break-keep">
+            {choice.type === "food"
+              ? `${choice.food.name} · 남은 ${choice.food.count}개에서 1개 줄어요`
+              : choice.type === "custom"
+                ? "직접 쓰기"
+                : KIND_LABEL[choice.type]}
+          </p>
+        )}
+
+        {choice?.type === "custom" && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-base font-medium">종류</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {(["puree", "meal", "snack"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={customKind === k}
+                  onClick={() => setCustomKind(k)}
+                  className={`${buttonClass.small} ${
+                    customKind === k ? "border-coral bg-coral-soft text-ink" : ""
+                  }`}
+                >
+                  {KIND_LABEL[k]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        {choice && choice.type !== "food" && (
+          <Field label={choice.type === "custom" ? "메뉴" : "메뉴 (선택)"}>
+            <input
+              key={choice.type}
+              name="menu"
+              maxLength={FEED_MENU_MAX}
+              placeholder={
+                choice.type === "snack" ? "예: 바나나" : choice.type === "meal" ? "예: 진밥" : "예: 소고기죽"
+              }
+              autoComplete="off"
+              required={choice.type === "custom"}
+              className={inputClass}
+            />
+          </Field>
+        )}
+      </section>
+
+      <TimeSection time={time} />
+
+      <Field label="메모 (선택)">
+        <textarea
+          name="memo"
+          rows={2}
+          maxLength={FEED_MEMO_MAX}
+          placeholder="예: 반만 먹었어요"
+          className={`${inputClass} py-3`}
+        />
+      </Field>
+
+      {/* [저장]은 시트 맨 아래에 붙어 있어 스크롤하지 않아도 누를 수 있다 (+ → [저장] 2번, 지킬 것 2) */}
+      <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
+        {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
+        <button
+          type="submit"
+          disabled={pending || !choice || time.future}
+          className={buttonClass.primary}
+        >
+          {pending ? "저장 중…" : "저장"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── 시각: 빠른 칩 + 휠(날짜 · 오전/오후 · 시 · 분) + 달력 (S41a) ─────────────────────
+// 모두 한국 시간으로 계산한다(Q12). 휠은 휴대폰 기본 선택 상자(아이폰에서는 휠로 뜬다) [가정]
+
+const KST_MS = 9 * 60 * 60 * 1000;
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function kstParts(ms: number) {
+  const d = new Date(ms + KST_MS);
+  return { day: d.toISOString().slice(0, 10), h: d.getUTCHours(), m: d.getUTCMinutes() };
+}
+function kstMs(day: string, h: number, m: number) {
+  return new Date(`${day}T${pad(h)}:${pad(m)}:00+09:00`).getTime();
+}
+function addDays(day: string, n: number) {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function dayLabel(day: string, today: string) {
+  if (day === today) return "오늘";
+  if (day === addDays(today, -1)) return "어제";
+  const [, mm, dd] = day.split("-").map(Number);
+  return `${mm}월 ${dd}일`;
+}
+function agoLabel(ms: number, now: number) {
+  const min = Math.max(0, Math.floor((now - ms) / 60_000));
+  if (min < 1) return "지금";
+  if (min < 60) return `${min}분 전`;
+  if (min < 24 * 60) {
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return m ? `${h}시간 ${m}분 전` : `${h}시간 전`;
+  }
+  return `${Math.floor(min / (24 * 60))}일 전`;
+}
+
+type Wheel = { day: string; h: number; m: number };
+
+function useTimePicker() {
+  const [now, setNow] = useState(() => Date.now());
+  const [chip, setChip] = useState<TimeChip>("now");
+  const [wheel, setWheel] = useState<Wheel | null>(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  // 칩을 골랐으면 휠은 "지금에서 N분 전"을 보여 준다
+  const quick = TIME_CHIPS.find((c) => c.key === chip);
+  const shown: Wheel =
+    chip === "wheel" && wheel ? wheel : kstParts(now - (quick?.minutes ?? 0) * 60_000);
+  const shownMs = kstMs(shown.day, shown.h, shown.m);
+  const future = shownMs > now + 60_000;
+
+  return {
+    now,
+    chip,
+    shown,
+    shownMs,
+    future,
+    today: kstParts(now).day,
+    atLocal: `${shown.day}T${pad(shown.h)}:${pad(shown.m)}`,
+    pickChip(next: TimeChip) {
+      setNow(Date.now());
+      setChip(next);
+    },
+    // 휠에서 한 칸을 바꾸면 지금 보이는 시각에서 출발해 "wheel"로 바뀐다
+    change(patch: Partial<Wheel>) {
+      setWheel({ ...shown, ...patch });
+      setChip("wheel");
+    },
+  };
+}
+
+type TimePicker = ReturnType<typeof useTimePicker>;
+
+const selectClass =
+  "min-h-13 min-w-0 flex-1 appearance-none rounded-field border border-line bg-card px-3 text-center text-lg text-ink focus:border-coral focus:outline-none disabled:text-faint";
+
+function TimeSection({ time }: { time: TimePicker }) {
+  const { now, today, shown, chip } = time;
+  const dateRef = useRef<HTMLInputElement>(null);
+  const isFuture = (w: Wheel) => kstMs(w.day, w.h, w.m) > now + 60_000;
+
+  // 날짜: 오늘부터 6일 전까지. 달력에서 더 앞 날을 고르면 그 날을 더한다
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, -i));
+  if (!days.includes(shown.day)) days.push(shown.day);
+
+  const pm = shown.h >= 12;
+  const hour12 = shown.h % 12 || 12;
+  const to24 = (h12: number, isPm: boolean) => (h12 % 12) + (isPm ? 12 : 0);
+
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-3 text-base font-medium">시각</legend>
+
+      <div className="-mx-5 flex gap-2 overflow-x-auto px-5">
+        {TIME_CHIPS.map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            aria-pressed={chip === c.key}
+            onClick={() => time.pickChip(c.key)}
+            className={chipClass(chip === c.key)}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <select
+          aria-label="날짜"
+          value={shown.day}
+          onChange={(e) => time.change({ day: e.target.value })}
+          className={selectClass}
+        >
+          {days.map((d) => (
+            <option key={d} value={d}>
+              {dayLabel(d, today)}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="오전 오후"
+          value={pm ? "pm" : "am"}
+          onChange={(e) => time.change({ h: to24(hour12, e.target.value === "pm") })}
+          className={selectClass}
+        >
+          {(["am", "pm"] as const).map((v) => (
+            <option
+              key={v}
+              value={v}
+              disabled={isFuture({ ...shown, h: to24(hour12, v === "pm"), m: 0 })}
+            >
+              {v === "am" ? "오전" : "오후"}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="시"
+          value={hour12}
+          onChange={(e) => time.change({ h: to24(Number(e.target.value), pm) })}
+          className={selectClass}
+        >
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((h12) => (
+            <option key={h12} value={h12} disabled={isFuture({ ...shown, h: to24(h12, pm), m: 0 })}>
+              {h12}시
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="분"
+          value={shown.m}
+          onChange={(e) => time.change({ m: Number(e.target.value) })}
+          className={selectClass}
+        >
+          {Array.from({ length: 60 }, (_, m) => m).map((m) => (
+            <option key={m} value={m} disabled={isFuture({ ...shown, m })}>
+              {pad(m)}분
+            </option>
+          ))}
+        </select>
+        {/* [달력]: 7일보다 앞 날을 고를 때. 오늘 뒤 날짜는 고를 수 없다 */}
+        <label className="relative flex size-13 shrink-0 items-center justify-center rounded-field border border-line bg-card active:bg-soft">
+          <CalendarDays aria-hidden size={22} />
+          <span className="sr-only">달력에서 날짜 고르기</span>
+          <input
+            ref={dateRef}
+            type="date"
+            max={today}
+            value={shown.day}
+            onChange={(e) => e.target.value && time.change({ day: e.target.value })}
+            onClick={() => dateRef.current?.showPicker?.()}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
+      </div>
+
+      {time.future ? (
+        <p role="alert" className="text-base font-semibold text-coral-dark break-keep">
+          {FUTURE_MESSAGE}
+        </p>
+      ) : (
+        <p className="text-base text-muted" aria-live="polite">
+          {dayLabel(shown.day, today)} {pm ? "오후" : "오전"} {hour12}:{pad(shown.m)} ·{" "}
+          {agoLabel(time.shownMs, now)}
+        </p>
+      )}
+    </fieldset>
+  );
+}
