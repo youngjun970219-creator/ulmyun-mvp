@@ -3,3 +3,8 @@
 export function todayInKorea() {
   return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
+
+// 한국 날짜 "YYYY-MM-DD"의 0시를 ISO 문자열로 (DB 비교용)
+export function koreaDayStartIso(day: string) {
+  return new Date(`${day}T00:00:00+09:00`).toISOString();
+}

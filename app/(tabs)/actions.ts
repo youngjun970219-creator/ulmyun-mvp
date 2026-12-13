@@ -1,9 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { afterFeedSaved } from "@/lib/feed-after-save";
 import {
   SELECTED_CHILD_COOKIE,
   SELECTED_CHILD_MAX_AGE,
@@ -49,4 +50,52 @@ export async function logHomeOpened(children: number, foods: number) {
     event_name: "home_opened",
     event_props: { children, foods },
   });
+}
+
+export type FedState =
+  | { status: "idle" }
+  | { status: "ok"; name: string; at: number }
+  | { status: "error"; message: string; at: number };
+
+// 홈 준비된 이유식 [먹였어요] (S43, Q34): 지금 시각 · 그 이유식으로 S15의 record_feed()를 부른다.
+// 기록 + 남은 양 −1 + 알림이 한 번에. 되돌리기는 S44
+export async function feedFromCard(_prev: FedState, formData: FormData): Promise<FedState> {
+  const { user, member } = await getCurrentMember();
+  const at = Date.now();
+  if (!user || !member) return { status: "error", message: "다시 로그인해 주세요.", at };
+
+  const childId = String(formData.get("child_id") ?? "");
+  const foodId = String(formData.get("food_id") ?? "");
+  if (!childId || !foodId) return { status: "error", message: "저장하지 못했어요. 잠시 후 다시 눌러 주세요.", at };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("record_feed", {
+    p_child_id: childId,
+    p_kind: "puree",
+    p_prepared_food_id: foodId,
+  });
+  const saved = Array.isArray(data) ? data[0] : null;
+  if (error?.message?.includes("food_empty")) {
+    refresh();
+    return { status: "error", message: "남은 개수가 없어요. 목록을 다시 확인해 주세요.", at };
+  }
+  if (error || !saved) return { status: "error", message: "저장하지 못했어요. 잠시 후 다시 눌러 주세요.", at };
+
+  const savedAt = Date.now();
+  await afterFeedSaved({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId,
+    kind: "puree",
+    recordId: saved.record_id,
+    menu: saved.menu,
+    withFood: true,
+    fedAt: new Date(savedAt),
+    savedAt,
+    from: "home_food_card",
+  });
+
+  refresh();
+  return { status: "ok", name: saved.menu ?? "이유식", at: savedAt };
 }

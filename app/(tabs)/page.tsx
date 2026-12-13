@@ -8,7 +8,7 @@ import { getCurrentMember } from "@/lib/household";
 import { allergyText } from "@/lib/allergens";
 import { daysTogether, shortAgeText } from "@/lib/age";
 import { getChildrenStatus } from "@/lib/child-status";
-import { todayInKorea } from "@/lib/korea-date";
+import { koreaDayStartIso, todayInKorea } from "@/lib/korea-date";
 import { callingName } from "@/lib/names";
 import { SELECTED_CHILD_COOKIE } from "@/lib/selected-child";
 import { Card, Loading, Page, buttonClass } from "@/components/ui";
@@ -18,6 +18,7 @@ import { ChildCard } from "./child-card";
 import { HomeOpened } from "./home-opened";
 import { childPhotoUrl } from "@/lib/child-photo";
 import { madeOnText } from "@/lib/prepared-foods";
+import { FedButton } from "./fed-button";
 
 // 홈 "오늘" (S40, docs/11 3장): 아이 바꾸기(사진 · 별명 ▾, 12/13 날짜 위로) → 머리(날짜 · "오늘") → 아이 카드(사진 · 별명 · D+ · 개월 · 상태 배지 · 상태 4칸 · 기록 버튼)
 // 준비된 이유식 카드는 S43, 상태 칸을 채우는 기록은 S14부터
@@ -69,28 +70,27 @@ async function HomeContent() {
       .eq("household_id", member.household_id)
       .is("deleted_at", null)
       .order("created_at"),
-    // 준비된 이유식 공용 목록 (S14, Q7): 0개는 빠진다
+    // 준비된 이유식 공용 목록 (S14, Q7). 0개는 오늘(한국 시간) 0이 된 것만 "다 먹었어요"로 남긴다 (S43)
     supabase
       .from("prepared_foods")
       .select("id, name, count, made_on")
       .eq("household_id", member.household_id)
       .is("deleted_at", null)
-      .gt("count", 0)
+      .or(`count.gt.0,updated_at.gte.${koreaDayStartIso(todayInKorea())}`)
       .order("made_on", { ascending: false })
       .order("created_at", { ascending: false })
       .returns<FoodRow[]>(),
     cookies(),
   ]);
 
-  const foodCard = (
-    <>
-      <PreparedFoodsCard foods={foods ?? []} />
-      {/* 테스트 숫자 home_opened (S14): 화면이 열렸을 때 브라우저에서 한 번 */}
-      <HomeOpened
-        childCount={children?.length ?? 0}
-        foods={foods?.length ?? 0}
-      />
-    </>
+  // 남은 것 먼저, 오늘 0이 된 것은 아래로
+  const foodRows = [...(foods ?? [])].sort((a, b) => Number(b.count > 0) - Number(a.count > 0));
+  // 테스트 숫자 home_opened (S14): 화면이 열렸을 때 브라우저에서 한 번
+  const opened = (
+    <HomeOpened
+      childCount={children?.length ?? 0}
+      foods={foodRows.filter((f) => f.count > 0).length}
+    />
   );
 
   const today = todayInKorea();
@@ -109,7 +109,8 @@ async function HomeContent() {
             아이 추가
           </Link>
         </Card>
-        {foodCard}
+        <PreparedFoodsCard foods={foodRows} child={null} />
+        {opened}
       </>
     );
   }
@@ -144,11 +145,12 @@ async function HomeContent() {
               today={today}
               status={statuses[c.id]}
               serverNow={serverNow}
+              foods={foodRows}
             />,
           ]),
         )}
       />
-      {foodCard}
+      {opened}
     </>
   );
 }
@@ -170,16 +172,19 @@ function ChildPanel({
   today,
   status,
   serverNow,
+  foods,
 }: {
   child: HomeChild;
   today: string;
   status: Parameters<typeof ChildCard>[0]["status"];
   serverNow: number;
+  foods: FoodRow[];
 }) {
   const age = shortAgeText(child.birth_date, today);
   const dDay = daysTogether(child.birth_date, today);
 
   return (
+    <>
     <ChildCard
       childId={child.id}
       nickname={child.nickname}
@@ -201,14 +206,18 @@ function ChildPanel({
         )
       }
     />
+    <PreparedFoodsCard foods={foods} child={child} />
+    </>
   );
 }
 
 type FoodRow = { id: string; name: string; count: number; made_on: string };
 
-// 홈 준비된 이유식 카드 (S14 읽기, 11 3-3). 줄마다 이름 · 남은 N개 · 만든 날.
-// [먹였어요] · "다 먹었어요" · 이유식 안 먹는 아이 안내는 S43에서 더한다. 보관 기한 경고 없음 (Q7)
-function PreparedFoodsCard({ foods }: { foods: FoodRow[] }) {
+// 홈 준비된 이유식 카드 (S14 읽기 · S43 [먹였어요], 11 3-3). 줄마다 이름 · 남은 N개 · 만든 날 · [먹였어요].
+// 0개는 회색 "다 먹었어요"(오늘 0이 된 것만). 보관 기한 경고 없음 (Q7)
+// "지금 먹는 것"에 이유식이 없는 아이는 목록 대신 한 줄. 아직 고르지 않은 아이는 목록을 보여 준다 [가정]
+function PreparedFoodsCard({ foods, child }: { foods: FoodRow[]; child: HomeChild | null }) {
+  const eatsSolids = !child?.eats || child.eats.length === 0 || child.eats.includes("solids");
   return (
     <section className="flex flex-col gap-3 rounded-card bg-card p-5 shadow-card">
       <div className="flex items-center justify-between gap-2">
@@ -225,7 +234,9 @@ function PreparedFoodsCard({ foods }: { foods: FoodRow[] }) {
         </Link>
       </div>
 
-      {foods.length === 0 ? (
+      {!eatsSolids ? (
+        <p className="py-2 text-muted break-keep">이유식을 시작하면 여기에 보여요</p>
+      ) : foods.length === 0 ? (
         <p className="py-2 text-muted">아직 준비된 이유식이 없어요</p>
       ) : (
         <ul className="flex flex-col">
@@ -234,15 +245,18 @@ function PreparedFoodsCard({ foods }: { foods: FoodRow[] }) {
               key={food.id}
               className="flex min-h-14 items-center gap-3 border-t border-line py-2 first:border-t-0"
             >
-              <span className="min-w-0 flex-1 truncate text-lg font-bold">
-                {food.name}
+              <span className={`flex min-w-0 flex-1 flex-col ${food.count === 0 ? "text-faint" : ""}`}>
+                <span className="truncate text-lg font-bold">{food.name}</span>
+                <span className={`text-sm ${food.count === 0 ? "" : "text-muted"}`}>
+                  {madeOnText(food.made_on)} 만듦
+                </span>
               </span>
-              <span className="shrink-0 text-sm text-muted">
-                {madeOnText(food.made_on)} 만듦
-              </span>
-              <span className="shrink-0 text-lg font-bold tabular-nums">
+              <span
+                className={`shrink-0 text-lg font-bold tabular-nums ${food.count === 0 ? "text-faint" : ""}`}
+              >
                 남은 {food.count}개
               </span>
+              {child && <FedButton childId={child.id} foodId={food.id} done={food.count === 0} />}
             </li>
           ))}
         </ul>
