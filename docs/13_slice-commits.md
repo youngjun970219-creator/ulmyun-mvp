@@ -33,6 +33,7 @@
 | S43 홈 [먹였어요] | `slice/S43` | beb342e | 없음 | S15 저장 뒤 처리를 `lib/feed-after-save.ts`로 뺐다. S43만 되돌리면 S15 기록 화면도 이 파일 전으로 돌아간다(동작은 같음) |
 | S41a 기록하기 시트 | `slice/S41a` | 850e7fc | 없음 | S15의 `/record/[childId]` 화면을 시트 안으로 옮기고 지웠다. S41a만 되돌리면 S15 기록 화면이 다시 생긴다. `lib/feed-after-save.ts`에 `sheet`·`time_chip`을 더했다 |
 | S16 모유 수유 시작·쪽 바꾸기·끝 | `slice/S16` | e903b7e | `20261213040000_s16_breast_timer` | S41a 시트(`record-sheet.tsx` · `sheet-content.tsx` · `actions.ts`)와 S40 아이 카드(배지 링크 · 끝난 수유 문구)를 고쳤다. 시계 훅을 `lib/use-now.ts`로 옮겼다. 되돌리기 전에 진행 중인 수유를 끝내 둔다 |
+| S17 분유 시작·끝 | `slice/S17` | bef58f7 | `20261213050000_s17_formula_timer` | S16의 `start_timer`를 바꾸고 `end_timer(uuid)`를 지우고 `end_timer(uuid, integer)`로 바꿨다. 되돌리면 S16 정의로 돌아간다(진행 중인 분유는 먼저 끝내 둔다). S16 시트 · 아이 카드 · 알림 코드를 고쳤다 |
 
 ## DB 되돌리기 확인
 
