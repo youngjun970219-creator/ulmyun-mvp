@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import {
   Droplets,
   Milk,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { PhotoBox } from "@/app/children/photo-picker";
 import type { ChildStatus } from "@/lib/child-status";
+import { useNow } from "@/lib/use-now";
 import { agoText, durationText, elapsedText, sinceText } from "@/lib/elapsed";
 
 // 홈 아이 카드 (S40, docs/11 3-2). 넘겨받는 사람이 묻지 않고 본다 (지킬 것 1)
@@ -36,18 +37,6 @@ const RECORD_BUTTONS: { label: string; href: (childId: string) => string; icon: 
   { label: "기저귀", href: () => "/record/soon", icon: Droplets },
   { label: "성장", href: () => "/growth", icon: Ruler },
 ];
-
-// 서버가 그린 시각에서 시작해, 화면이 뜬 뒤 1분마다 지금 시각으로 다시 그린다
-function useNow(serverNow: number) {
-  const [now, setNow] = useState(serverNow);
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    tick();
-    const id = setInterval(tick, 60_000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
-}
 
 export function ChildCard({
   childId,
@@ -101,11 +90,20 @@ export function ChildCard({
           <h2 className="truncate text-xl font-bold">{nickname}</h2>
           <p className="text-sm font-medium text-muted">{ageLine}</p>
         </div>
-        {badge && (
-          <span className="mt-1 shrink-0 rounded-full bg-coral-soft px-3 py-1 text-xs font-bold text-coral-dark">
-            {badge}
-          </span>
-        )}
+        {/* 진행 중인 수유 배지를 누르면 기록 시트에서 [쪽 바꾸기] [끝] (S16, F3). 버튼은 시작한 사람에게만 보인다 */}
+        {badge &&
+          (feeding && !(sleep && !sleep.endedAt) ? (
+            <Link
+              href={`/record?child=${childId}`}
+              className="mt-1 shrink-0 rounded-full bg-coral-soft px-3 py-1 text-xs font-bold text-coral-dark active:bg-line"
+            >
+              {badge}
+            </Link>
+          ) : (
+            <span className="mt-1 shrink-0 rounded-full bg-coral-soft px-3 py-1 text-xs font-bold text-coral-dark">
+              {badge}
+            </span>
+          ))}
       </div>
 
       {allergies && (
@@ -124,7 +122,9 @@ export function ChildCard({
             feed
               ? feeding
                 ? sinceText(feed.startedAt, now)
-                : agoText(feed.startedAt, now)
+                : feed.endedAt
+                  ? `끝난 지 ${elapsedText(feed.endedAt, now)}`
+                  : agoText(feed.startedAt, now)
               : null
           }
           small={feed ? feedText(feed) : null}
@@ -183,8 +183,31 @@ export function ChildCard({
   );
 }
 
+const SIDE_WORD = { left: "왼쪽", right: "오른쪽" } as const;
+
+// 한국 시간 "14:00"
+function koreaTime(iso: string) {
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+}
+
 // 먹이기 작은 글씨: "분유 160ml · 아빠 · 오늘 3회 480ml" / 이유식·밥·간식은 메뉴 이름. 남긴 사람은 S14
+// 모유(S16): 진행 중 "모유 수유 중 · 왼쪽 · 엄마", 끝 "14:00~14:20 모유 수유(왼쪽→오른쪽) · 엄마"
 function feedText(feed: NonNullable<ChildStatus["feed"]>) {
+  if (feed.kind === "breast") {
+    const sides = feed.sides.map((s) => SIDE_WORD[s]);
+    const by = feed.by ? ` · ${feed.by}` : "";
+    if (!feed.endedAt) {
+      return `모유 수유 중${sides.length ? ` · ${sides[sides.length - 1]}` : ""}${by}`;
+    }
+    return `${koreaTime(feed.startedAt)}~${koreaTime(feed.endedAt)} 모유 수유${
+      sides.length ? `(${sides.join("→")})` : ""
+    }${by}`;
+  }
   const name =
     feed.kind === "formula" && feed.ml
       ? `분유 ${feed.ml}ml`
@@ -220,7 +243,7 @@ function StatusCell({
         <>
           <span className="text-lg leading-tight font-bold">{big}</span>
           {small && (
-            <span className="truncate text-xs text-muted">{small}</span>
+            <span className="line-clamp-2 text-xs break-keep text-muted">{small}</span>
           )}
         </>
       ) : (

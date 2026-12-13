@@ -3,9 +3,16 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { SELECTED_CHILD_COOKIE } from "@/lib/selected-child";
-import { RecordSheet } from "./record-sheet";
+import { readSides } from "@/lib/child-status";
+import { RecordSheet, type SheetTimer } from "./record-sheet";
 
-// 기록하기 시트에 넣을 것 (S41a): 우리 집 아이들, 지금 고른 아이, 남은 이유식.
+// 서버가 시트를 그린 시각. 진행 중 "N분째"를 이 시각부터 센다(화면에서 1분마다 다시 센다)
+function readNow() {
+  return Date.now();
+}
+
+// 기록하기 시트에 넣을 것 (S41a): 우리 집 아이들, 지금 고른 아이, 남은 이유식,
+// 진행 중인 수유(S16: 누가 시작했는지, 내가 시작했는지, 지금 쪽).
 // 같은 집 것만 읽힌다(RLS). 홈 버튼에서 열면 ?child=로 그 아이가 골라져 있다
 export async function RecordSheetContent({
   searchParams,
@@ -19,7 +26,14 @@ export async function RecordSheetContent({
   if (!member) redirect("/start");
 
   const supabase = await createClient();
-  const [{ child: wanted }, cookieStore, { data: kids }, { data: foods }] = await Promise.all([
+  const [
+    { child: wanted },
+    cookieStore,
+    { data: kids },
+    { data: foods },
+    { data: running },
+    { data: members },
+  ] = await Promise.all([
     searchParams,
     cookies(),
     supabase
@@ -34,7 +48,42 @@ export async function RecordSheetContent({
       .gt("count", 0)
       .order("made_on", { ascending: true })
       .order("created_at", { ascending: true }),
+    supabase
+      .from("records")
+      .select("id, child_id, kind, started_at, detail, created_by")
+      .in("kind", ["breast", "formula"])
+      .is("ended_at", null)
+      .is("deleted_at", null)
+      .returns<
+        {
+          id: string;
+          child_id: string;
+          kind: string;
+          started_at: string;
+          detail: Record<string, unknown> | null;
+          created_by: string;
+        }[]
+      >(),
+    supabase
+      .from("members")
+      .select("user_id, display_name")
+      .eq("household_id", member.household_id)
+      .returns<{ user_id: string; display_name: string }[]>(),
   ]);
+  const nameOf = new Map((members ?? []).map((m) => [m.user_id, m.display_name]));
+  const timers: Record<string, SheetTimer> = Object.fromEntries(
+    (running ?? []).map((r) => [
+      r.child_id,
+      {
+        id: r.id,
+        kind: r.kind,
+        startedAt: r.started_at,
+        sides: readSides(r.detail?.sides),
+        mine: r.created_by === user.id,
+        by: nameOf.get(r.created_by) ?? null,
+      },
+    ]),
+  );
 
   const list = kids ?? [];
   const savedId = cookieStore.get(SELECTED_CHILD_COOKIE)?.value;
@@ -42,6 +91,13 @@ export async function RecordSheetContent({
     list.find((k) => k.id === wanted) ?? list.find((k) => k.id === savedId) ?? list[0] ?? null;
 
   return (
-    <RecordSheet kids={list} initialChildId={child?.id ?? null} foods={foods ?? []} mode={mode} />
+    <RecordSheet
+      kids={list}
+      initialChildId={child?.id ?? null}
+      foods={foods ?? []}
+      timers={timers}
+      serverNow={readNow()}
+      mode={mode}
+    />
   );
 }

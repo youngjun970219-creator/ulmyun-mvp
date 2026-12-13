@@ -2,16 +2,24 @@
 
 import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
+import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
-import { afterFeedSaved } from "@/lib/feed-after-save";
+import {
+  afterFeedSaved,
+  afterSideSwitched,
+  afterTimerEnded,
+  afterTimerStarted,
+} from "@/lib/feed-after-save";
 import { SELECTED_CHILD_COOKIE, SELECTED_CHILD_MAX_AGE } from "@/lib/selected-child";
 import {
   FEED_MEMO_MAX,
   FEED_MENU_MAX,
   FUTURE_MESSAGE,
   TIME_CHIPS,
+  TIMER_RUNNING_MESSAGE,
   type FeedKind,
+  type Side,
   type TimeChip,
 } from "./feed";
 
@@ -21,7 +29,8 @@ const FUTURE = `${FUTURE_MESSAGE}.`;
 const EMPTY = "남은 개수가 없어요. 목록을 다시 확인해 주세요.";
 const SAVE_FAILED = "저장하지 못했어요. 잠시 후 다시 눌러 주세요.";
 const BAD_TIME = "먹인 시각을 다시 골라 주세요.";
-const KINDS: FeedKind[] = ["puree", "meal", "snack"];
+const KINDS: FeedKind[] = ["puree", "meal", "snack", "breast"];
+const SIDES: Side[] = ["left", "right"];
 
 // 기록하기 시트의 먹이기 칸 (S15 칸 · S41a 시트). 기록 저장과 준비된 이유식 1개 줄이기는
 // DB 함수 record_feed()가 한 번에 한다. 저장하면 남긴 사람을 뺀 구성원에게 사실만 알린다 (Q10, 지킬 것 3)
@@ -44,6 +53,10 @@ export async function recordFeed(
 
   if (!childId || !KINDS.includes(kind)) {
     return { status: "error", message: "무엇을 먹였는지 골라 주세요." };
+  }
+  const side = String(formData.get("side") ?? "") as Side;
+  if (kind === "breast" && !SIDES.includes(side)) {
+    return { status: "error", message: "왼쪽·오른쪽을 골라 주세요." };
   }
   if (foodId && kind !== "puree") return { status: "error", message: SAVE_FAILED };
   if (custom && menu.length < 1) {
@@ -70,6 +83,35 @@ export async function recordFeed(
   }
 
   const supabase = await createClient();
+
+  // 모유(S16): 시작만 남긴다. 끝은 진행 중 표시의 [끝]에서
+  if (kind === "breast") {
+    const { data, error } = await supabase.rpc("start_timer", {
+      p_child_id: childId,
+      p_kind: "breast",
+      p_side: side,
+      p_started_at: startedAt?.toISOString() ?? null,
+      p_memo: memo || null,
+    });
+    if (error?.code === "22008") return { status: "error", message: FUTURE };
+    if (error?.code === "23505") return { status: "error", message: `${TIMER_RUNNING_MESSAGE}.` };
+    const started = Array.isArray(data) ? data[0] : null;
+    if (error || !started) return { status: "error", message: SAVE_FAILED };
+    await afterTimerStarted({
+      householdId: member.household_id,
+      userId: user.id,
+      displayName: member.display_name,
+      childId,
+      kind: "breast",
+      side,
+      recordId: started.record_id,
+      startedAt: new Date(started.started_at),
+      savedAt: Date.now(),
+      timeChip: chip,
+    });
+    return goHome(childId);
+  }
+
   const { data, error } = await supabase.rpc("record_feed", {
     p_child_id: childId,
     p_kind: kind,
@@ -98,14 +140,71 @@ export async function recordFeed(
     from: "sheet",
     timeChip: chip,
   });
+  return goHome(childId);
+}
 
-  // 홈에서 방금 남긴 아이가 보이게 한다
+// 홈에서 방금 남긴 아이가 보이게 하고, 시트 주소(/record)를 홈으로 바꿔 둔다. 뒤로 가기로 시트가 다시 열리지 않게
+async function goHome(childId: string): Promise<never> {
   (await cookies()).set(SELECTED_CHILD_COOKIE, childId, {
     path: "/",
     maxAge: SELECTED_CHILD_MAX_AGE,
     sameSite: "lax",
     httpOnly: true,
   });
-  // 시트 주소(/record)를 홈으로 바꿔 둔다. 뒤로 가기로 시트가 다시 열리지 않게
   redirect("/", RedirectType.replace);
+}
+
+// ── 진행 중인 수유: 쪽 바꾸기 · 끝 (S16). 시작한 사람만 (DB 함수와 정책이 막는다) ─────────
+
+export type TimerActionState = { status: "idle" } | { status: "error"; message: string };
+const NOT_MINE = "시작한 사람만 누를 수 있어요.";
+const TIMER_GONE = "이미 끝났거나 찾을 수 없어요. 화면을 다시 확인해 주세요.";
+
+export async function switchSide(
+  _prev: TimerActionState,
+  formData: FormData,
+): Promise<TimerActionState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const recordId = String(formData.get("record_id") ?? "");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("switch_side", { p_record_id: recordId });
+  const switched = Array.isArray(data) ? data[0] : null;
+  if (error?.code === "42501") return { status: "error", message: `${NOT_MINE} ${TIMER_GONE}` };
+  if (error || !switched) return { status: "error", message: SAVE_FAILED };
+
+  await afterSideSwitched(recordId, switched.side as Side);
+  // 시트는 그대로 두고 "지금 오른쪽"만 새로 그린다
+  refresh();
+  return { status: "idle" };
+}
+
+export async function endTimer(
+  _prev: TimerActionState,
+  formData: FormData,
+): Promise<TimerActionState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const recordId = String(formData.get("record_id") ?? "");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("end_timer", { p_record_id: recordId });
+  const ended = Array.isArray(data) ? data[0] : null;
+  if (error?.code === "42501") return { status: "error", message: `${NOT_MINE} ${TIMER_GONE}` };
+  if (error || !ended) return { status: "error", message: SAVE_FAILED };
+
+  await afterTimerEnded({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId: ended.child_id,
+    kind: "breast",
+    recordId,
+    startedAt: new Date(ended.started_at),
+    endedAt: new Date(ended.ended_at),
+  });
+  return goHome(ended.child_id);
 }

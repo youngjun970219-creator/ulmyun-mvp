@@ -3,22 +3,43 @@
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronDown, Cookie, CookingPot, PenLine, Soup } from "lucide-react";
+import { CalendarDays, ChevronDown, Cookie, CookingPot, Milk, PenLine, Soup } from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import { Card, ErrorText, Field, Loading, buttonClass, inputClass } from "@/components/ui";
-import { callingName } from "@/lib/names";
-import { recordFeed, type FeedFormState } from "./actions";
+import { callingName, withSubject } from "@/lib/names";
+import { sinceText } from "@/lib/elapsed";
+import { useNow } from "@/lib/use-now";
+import {
+  endTimer,
+  recordFeed,
+  switchSide,
+  type FeedFormState,
+  type TimerActionState,
+} from "./actions";
 import {
   FEED_MEMO_MAX,
   FEED_MENU_MAX,
   FUTURE_MESSAGE,
+  SIDE_LABEL,
   TIME_CHIPS,
+  TIMER_RUNNING_MESSAGE,
   type FeedKind,
+  type Side,
   type TimeChip,
 } from "./feed";
 
 export type SheetKid = { id: string; nickname: string };
 export type SheetFood = { id: string; name: string; count: number };
+// 진행 중인 먹이기 타이머 (S16 모유, S17 분유)
+export type SheetTimer = {
+  id: string;
+  kind: string;
+  startedAt: string;
+  sides: Side[];
+  /** 내가 시작했으면 [쪽 바꾸기] [끝]이 보인다 */
+  mine: boolean;
+  by: string | null;
+};
 
 // 기록하기 시트 (S41a, 11 4-1): ✕ · "기록하기" · 아이 이름 / 종류 칩 / 종류별 칸 / 시각 / [저장].
 // 가운데 + · 홈 수유 버튼 · 홈 먹이기 칸이 연다. 종류 칩은 만든 종류만 보인다(지금은 수유 = S15 이유식·밥·간식)
@@ -26,11 +47,15 @@ export function RecordSheet({
   kids,
   initialChildId,
   foods,
+  timers,
+  serverNow,
   mode,
 }: {
   kids: SheetKid[];
   initialChildId: string | null;
   foods: SheetFood[];
+  timers: Record<string, SheetTimer>;
+  serverNow: number;
   // modal: 다른 화면 위에 뜬 시트(뒤로 가기로 닫음) / page: /record를 바로 연 경우(홈으로 닫음)
   mode: "modal" | "page";
 }) {
@@ -92,7 +117,13 @@ export function RecordSheet({
         <Loading />
       ) : (
         // 아이를 바꾸면 그 아이의 "마지막으로 고른 칸"으로 다시 시작한다
-        <FeedSheetBody key={child.id} child={child} foods={foods} />
+        <FeedSheetBody
+          key={child.id}
+          child={child}
+          foods={foods}
+          timer={timers[child.id] ?? null}
+          serverNow={serverNow}
+        />
       )}
     </Sheet>
   );
@@ -108,10 +139,20 @@ type Choice =
   | { type: "food"; food: SheetFood }
   | { type: "meal" }
   | { type: "snack" }
-  | { type: "custom" };
-type Remembered = { type: "food"; foodId: string } | { type: "meal" } | { type: "snack" };
+  | { type: "custom" }
+  | { type: "breast"; side: Side };
+type Remembered =
+  | { type: "food"; foodId: string }
+  | { type: "meal" }
+  | { type: "snack" }
+  | { type: "breast"; side: Side };
 
-const KIND_LABEL: Record<FeedKind, string> = { puree: "이유식", meal: "밥", snack: "간식" };
+const KIND_LABEL: Record<FeedKind, string> = {
+  puree: "이유식",
+  meal: "밥",
+  snack: "간식",
+  breast: "모유",
+};
 const memoryKey = (childId: string) => `ulmyun:last-feed:${childId}`;
 
 // 마지막으로 고른 칸 (이 기기 · 아이마다) [가정]. 그 이유식이 다 떨어졌으면 고르지 않은 채로 연다.
@@ -124,6 +165,11 @@ function readMemory(childId: string, foods: SheetFood[]): Choice | null {
       const food = foods.find((f) => f.id === saved.foodId);
       return food ? { type: "food", food } : null;
     }
+    if (saved.type === "breast") {
+      return saved.side === "left" || saved.side === "right"
+        ? { type: "breast", side: saved.side }
+        : null;
+    }
     return saved.type === "meal" || saved.type === "snack" ? { type: saved.type } : null;
   } catch {
     return null;
@@ -134,7 +180,11 @@ function writeMemory(childId: string, choice: Choice) {
   try {
     if (choice.type === "custom") return;
     const value: Remembered =
-      choice.type === "food" ? { type: "food", foodId: choice.food.id } : { type: choice.type };
+      choice.type === "food"
+        ? { type: "food", foodId: choice.food.id }
+        : choice.type === "breast"
+          ? { type: "breast", side: choice.side }
+          : { type: choice.type };
     localStorage.setItem(memoryKey(childId), JSON.stringify(value));
   } catch {
     // 저장 공간을 못 쓰는 브라우저면 기억하지 않는다
@@ -151,7 +201,17 @@ const chipClass = (selected: boolean) =>
     selected ? "border-coral bg-coral text-white" : "border-line bg-card text-ink active:bg-soft"
   }`;
 
-function FeedSheetBody({ child, foods }: { child: SheetKid; foods: SheetFood[] }) {
+function FeedSheetBody({
+  child,
+  foods,
+  timer,
+  serverNow,
+}: {
+  child: SheetKid;
+  foods: SheetFood[];
+  timer: SheetTimer | null;
+  serverNow: number;
+}) {
   const [state, action, pending] = useActionState<FeedFormState, FormData>(recordFeed, {
     status: "idle",
   });
@@ -166,8 +226,12 @@ function FeedSheetBody({ child, foods }: { child: SheetKid; foods: SheetFood[] }
       : choice.type === "custom"
         ? customKind
         : choice.type;
+  // 진행 중인 수유가 있으면 새 모유는 시작하지 않는다 (묻기는 S18)
+  const blocked = Boolean(timer) && choice?.type === "breast";
 
   return (
+    <>
+    {timer && <RunningTimer timer={timer} serverNow={serverNow} />}
     <form
       action={action}
       onSubmit={() => choice && writeMemory(child.id, choice)}
@@ -177,6 +241,7 @@ function FeedSheetBody({ child, foods }: { child: SheetKid; foods: SheetFood[] }
       <input type="hidden" name="kind" value={kind ?? ""} />
       <input type="hidden" name="food_id" value={choice?.type === "food" ? choice.food.id : ""} />
       <input type="hidden" name="custom" value={choice?.type === "custom" ? "1" : ""} />
+      <input type="hidden" name="side" value={choice?.type === "breast" ? choice.side : ""} />
       <input type="hidden" name="time_chip" value={time.chip} />
       <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
 
@@ -188,6 +253,34 @@ function FeedSheetBody({ child, foods }: { child: SheetKid; foods: SheetFood[] }
       </div>
 
       <section aria-label={`${callingName(child.nickname)} 먹인 것`} className="flex flex-col gap-3">
+        {/* 모유 (S16): 고르고 [저장]하면 그 쪽으로 먹는 중이 시작된다. [다 먹었어요]는 S41b */}
+        <div className="grid grid-cols-2 gap-3">
+          {(["left", "right"] as const).map((side) => {
+            const selected = choice?.type === "breast" && choice.side === side;
+            return (
+              <button
+                key={side}
+                type="button"
+                aria-pressed={selected}
+                disabled={Boolean(timer)}
+                onClick={() => setChoice({ type: "breast", side })}
+                className={`${tileClass(selected)} disabled:opacity-50`}
+              >
+                <span className="flex items-center gap-1.5 text-lg font-semibold">
+                  <Milk aria-hidden size={18} className="text-coral" />
+                  모유 {SIDE_LABEL[side]}
+                </span>
+                <span className="text-sm text-muted">먹는 중</span>
+              </button>
+            );
+          })}
+        </div>
+        {timer && (
+          <p role="status" className="text-sm font-semibold text-muted break-keep">
+            {TIMER_RUNNING_MESSAGE}
+          </p>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           {foods.map((food) => {
             const selected = choice?.type === "food" && choice.food.id === food.id;
@@ -250,7 +343,9 @@ function FeedSheetBody({ child, foods }: { child: SheetKid; foods: SheetFood[] }
           <p className="text-base font-semibold break-keep">
             {choice.type === "food"
               ? `${choice.food.name} · 남은 ${choice.food.count}개에서 1개 줄어요`
-              : choice.type === "custom"
+              : choice.type === "breast"
+                ? `모유 ${SIDE_LABEL[choice.side]} · 먹는 중으로 시작해요`
+                : choice.type === "custom"
                 ? "직접 쓰기"
                 : KIND_LABEL[choice.type]}
           </p>
@@ -277,7 +372,7 @@ function FeedSheetBody({ child, foods }: { child: SheetKid; foods: SheetFood[] }
           </fieldset>
         )}
 
-        {choice && choice.type !== "food" && (
+        {choice && choice.type !== "food" && choice.type !== "breast" && (
           <Field label={choice.type === "custom" ? "메뉴" : "메뉴 (선택)"}>
             <input
               key={choice.type}
@@ -311,13 +406,67 @@ function FeedSheetBody({ child, foods }: { child: SheetKid; foods: SheetFood[] }
         {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
         <button
           type="submit"
-          disabled={pending || !choice || time.future}
+          disabled={pending || !choice || time.future || blocked}
           className={buttonClass.primary}
         >
           {pending ? "저장 중…" : "저장"}
         </button>
       </div>
     </form>
+    </>
+  );
+}
+
+// ── 진행 중인 수유 (S16, F3): "모유 수유 중 · 12분째 · 지금 왼쪽" ─────────────────
+// [쪽 바꾸기] [끝]은 시작한 사람에게만 보인다(Q21-3). 다른 사람은 표시만 본다. 언제 끝내라는 말은 없다 (지킬 것 3)
+function RunningTimer({ timer, serverNow }: { timer: SheetTimer; serverNow: number }) {
+  const now = useNow(serverNow);
+  const [switchState, switchAction, switching] = useActionState<TimerActionState, FormData>(
+    switchSide,
+    { status: "idle" },
+  );
+  const [endState, endAction, ending] = useActionState<TimerActionState, FormData>(endTimer, {
+    status: "idle",
+  });
+  const current = timer.sides[timer.sides.length - 1];
+  const label = timer.kind === "formula" ? "분유" : "모유 수유";
+  const error =
+    (endState.status === "error" && endState.message) ||
+    (switchState.status === "error" && switchState.message) ||
+    null;
+
+  return (
+    <Card className="gap-3">
+      <p className="text-lg font-bold break-keep">
+        {label} 중 · {sinceText(timer.startedAt, now)}
+        {current ? ` · 지금 ${SIDE_LABEL[current]}` : ""}
+      </p>
+      <p className="text-sm text-muted break-keep">
+        {timer.mine ? "내가" : withSubject(timer.by ?? "다른 사람")} 시작했어요
+        {timer.sides.length > 1 ? ` · ${timer.sides.map((s) => SIDE_LABEL[s]).join("→")}` : ""}
+      </p>
+      {timer.mine ? (
+        <div className="grid grid-cols-2 gap-2">
+          {timer.kind === "breast" && (
+            <form action={switchAction}>
+              <input type="hidden" name="record_id" value={timer.id} />
+              <button type="submit" disabled={switching || ending} className={buttonClass.secondary}>
+                {switching ? "바꾸는 중…" : "쪽 바꾸기"}
+              </button>
+            </form>
+          )}
+          <form action={endAction} className={timer.kind === "breast" ? "" : "col-span-2"}>
+            <input type="hidden" name="record_id" value={timer.id} />
+            <button type="submit" disabled={switching || ending} className={buttonClass.primary}>
+              {ending ? "끝내는 중…" : "끝"}
+            </button>
+          </form>
+        </div>
+      ) : (
+        <p className="text-sm text-muted break-keep">쪽 바꾸기·끝은 시작한 사람이 눌러요.</p>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
+    </Card>
   );
 }
 

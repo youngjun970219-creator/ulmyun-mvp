@@ -68,3 +68,95 @@ export async function afterFeedSaved(input: {
     console.error("[push] 먹이기 기록 알림 실패", e);
   }
 }
+
+// ── 시작·끝 기록 (S16 모유, S17에서 분유를 더한다) ─────────────────────
+// 시작과 끝마다 알림, 쪽 바꾸기는 알림 없음 (Q21-6). 다음 시점·지시 문구는 쓰지 않는다 (지킬 것 3)
+
+export type TimerKind = "breast";
+const TIMER_WORD: Record<TimerKind, string> = { breast: "모유 수유" };
+export type Side = "left" | "right";
+
+// 아이가 둘 이상이면 "하윤이에게 "
+async function toChildWord(childId: string) {
+  const supabase = await createClient();
+  const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
+  const child = kids?.find((k) => k.id === childId);
+  return (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)}에게 ` : "";
+}
+
+export async function afterTimerStarted(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  kind: TimerKind;
+  side: Side;
+  recordId: string;
+  startedAt: Date;
+  savedAt: number;
+  timeChip?: string;
+}) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "timer_started",
+    event_props: {
+      record_id: input.recordId,
+      kind: input.kind,
+      side: input.side,
+      from: "sheet",
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
+      delay_min: Math.max(0, Math.round((input.savedAt - input.startedAt.getTime()) / 60_000)),
+    },
+  });
+
+  // "엄마가 14:00에 하윤이에게 모유 수유를 시작했어요"
+  try {
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${withSubject(input.displayName)} ${koreaTime(input.startedAt)}에 ${await toChildWord(input.childId)}${withObject(TIMER_WORD[input.kind])} 시작했어요`,
+      url: "/",
+      tag: `timer-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 수유 시작 알림 실패", e);
+  }
+}
+
+export async function afterSideSwitched(recordId: string, side: Side) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "timer_side_switched",
+    event_props: { record_id: recordId, side },
+  });
+}
+
+export async function afterTimerEnded(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  kind: TimerKind;
+  recordId: string;
+  startedAt: Date;
+  endedAt: Date;
+}) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "timer_ended",
+    event_props: {
+      record_id: input.recordId,
+      kind: input.kind,
+      minutes: Math.max(0, Math.round((input.endedAt.getTime() - input.startedAt.getTime()) / 60_000)),
+    },
+  });
+
+  // "엄마가 하윤이에게 모유 수유를 끝냈어요 (14:00~14:20)". 시작 알림과 tag를 달리해 따로 울리게 한다
+  try {
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${withSubject(input.displayName)} ${await toChildWord(input.childId)}${withObject(TIMER_WORD[input.kind])} 끝냈어요 (${koreaTime(input.startedAt)}~${koreaTime(input.endedAt)})`,
+      url: "/",
+      tag: `timer-end-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 수유 끝 알림 실패", e);
+  }
+}

@@ -21,6 +21,8 @@ export type ChildStatus = {
     endedAt: string | null; // 모유·분유가 진행 중이면 비어 있다
     ml: number | null;
     menu: string | null;
+    /** 모유: 쪽을 바꾼 순서 (S16, detail.sides) */
+    sides: ("left" | "right")[];
     /** 남긴 사람 이름 (S14) */
     by: string | null;
     todayCount: number;
@@ -54,6 +56,14 @@ type RecordRow = {
 
 const COLUMNS =
   "child_id, kind, started_at, ended_at, menu, detail, created_by";
+
+// detail.sides [{side, at}] → ["left", "right"] (S16)
+export function readSides(value: unknown): ("left" | "right")[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((v) => (v && typeof v === "object" ? (v as { side?: unknown }).side : null))
+    .filter((s): s is "left" | "right" => s === "left" || s === "right");
+}
 
 // 한국 시간 오늘 0시
 function startOfTodayInKorea() {
@@ -139,6 +149,7 @@ export async function getChildrenStatus(
         endedAt: row.ended_at,
         ml: typeof detail.ml === "number" ? detail.ml : null,
         menu: row.menu,
+        sides: readSides(detail.sides),
         by: nameOf.get(row.created_by) ?? null,
         todayCount: feeds.length,
         todayMl: feeds.reduce(
