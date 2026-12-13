@@ -28,12 +28,13 @@ const FEED_LABEL: Record<string, string> = {
 };
 const DIAPER_LABEL = { pee: "소변", poo: "대변", both: "소변·대변" } as const;
 
-// 기록 버튼: S41a 전까지 수유·잠·기저귀는 /record "곧 열려요", 성장은 S24 전까지 /growth "곧 열려요" (12/11 사용자 결정, Q36과 같게)
-const RECORD_BUTTONS: { label: string; href: string; icon: LucideIcon }[] = [
-  { label: "수유", href: "/record", icon: Milk },
-  { label: "잠", href: "/record", icon: Moon },
-  { label: "기저귀", href: "/record", icon: Droplets },
-  { label: "성장", href: "/growth", icon: Ruler },
+// 기록 버튼: 수유는 이 아이의 기록 화면(S15, Q47). 잠·기저귀는 S41a·S20·S22 전까지 "곧 열려요",
+// 성장은 S24 전까지 /growth "곧 열려요" (12/11 사용자 결정, Q36과 같게)
+const RECORD_BUTTONS: { label: string; href: (childId: string) => string; icon: LucideIcon }[] = [
+  { label: "수유", href: (id) => `/record/${id}?from=home`, icon: Milk },
+  { label: "잠", href: () => "/record/soon", icon: Moon },
+  { label: "기저귀", href: () => "/record/soon", icon: Droplets },
+  { label: "성장", href: () => "/growth", icon: Ruler },
 ];
 
 // 서버가 그린 시각에서 시작해, 화면이 뜬 뒤 1분마다 지금 시각으로 다시 그린다
@@ -166,7 +167,7 @@ export function ChildCard({
         {RECORD_BUTTONS.map(({ label, href, icon: Icon }) => (
           <li key={label}>
             <Link
-              href={href}
+              href={href(childId)}
               className="flex min-h-18 flex-col items-center justify-center gap-1 rounded-field bg-soft text-sm font-semibold text-ink active:bg-line"
             >
               <Icon aria-hidden size={24} className="text-coral" />

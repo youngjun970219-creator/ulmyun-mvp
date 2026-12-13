@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { CalendarDays, House, Plus, Settings, Stethoscope, type LucideIcon } from "lucide-react";
 
 // 하단 탭 (S39, docs/11 2장): 홈 · 캘린더 · (가운데 큰 원) + 기록 · 병원 · 설정
-// 가운데 + 는 기록 화면이 생기기 전까지 /record "곧 열려요"를 연다 (Q36). S41a에서 기록하기 시트로 바꾼다
+// 가운데 + 는 /record → 지금 고른 아이의 기록 화면으로 간다 (S15, Q47). S41a에서 기록하기 시트로 바꾼다
 type Tab = { href: string; label: string; icon: LucideIcon };
 
 const LEFT: Tab[] = [
@@ -24,7 +24,12 @@ function isActive(pathname: string, href: string) {
 }
 
 export function BottomTabs() {
-  const pathname = usePathname();
+  return <BottomTabsView pathname={usePathname()} />;
+}
+
+// 주소를 읽기 전(Suspense 대기 중)에도 같은 모양을 보여 준다. 아이 번호가 들어간 주소(/record/[childId])는
+// 미리 그릴 수 없어서, 레이아웃이 BottomTabs를 Suspense로 감싸고 이것을 먼저 보여 준다 (S15)
+export function BottomTabsView({ pathname }: { pathname: string }) {
   const recordActive = isActive(pathname, RECORD_HREF);
 
   return (

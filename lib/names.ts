@@ -20,3 +20,10 @@ export function withSubject(name: string) {
   if (code < 0xac00 || code > 0xd7a3) return `${name}이(가)`;
   return (code - 0xac00) % 28 === 0 ? `${name}가` : `${name}이`;
 }
+
+// "~을/를": 소고기죽 → 소고기죽을, 바나나 → 바나나를. 한글로 끝나지 않으면 "을(를)"
+export function withObject(name: string) {
+  const code = name.charCodeAt(name.length - 1);
+  if (code < 0xac00 || code > 0xd7a3) return `${name}을(를)`;
+  return (code - 0xac00) % 28 === 0 ? `${name}를` : `${name}을`;
+}
