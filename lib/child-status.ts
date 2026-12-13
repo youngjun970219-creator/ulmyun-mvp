@@ -23,6 +23,8 @@ export type ChildStatus = {
     menu: string | null;
     /** 모유: 쪽을 바꾼 순서 (S16, detail.sides) */
     sides: ("left" | "right")[];
+    /** 모유 [다 먹었어요] · 양쪽 (S41b, detail.both) */
+    both: boolean;
     /** 남긴 사람 이름 (S14) */
     by: string | null;
     todayCount: number;
@@ -150,6 +152,7 @@ export async function getChildrenStatus(
         ml: typeof detail.ml === "number" ? detail.ml : null,
         menu: row.menu,
         sides: readSides(detail.sides),
+        both: detail.both === true,
         by: nameOf.get(row.created_by) ?? null,
         todayCount: feeds.length,
         todayMl: feeds.reduce(

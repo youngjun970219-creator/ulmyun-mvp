@@ -198,11 +198,14 @@ function koreaTime(iso: string) {
 // 먹이기 작은 글씨: "분유 160ml · 아빠 · 오늘 3회 480ml" / 이유식·밥·간식은 메뉴 이름. 남긴 사람은 S14
 // 모유(S16): 진행 중 "모유 수유 중 · 왼쪽 · 엄마", 끝 "14:00~14:20 모유 수유(왼쪽→오른쪽) · 엄마"
 // 분유(S17): 진행 중 "분유 중 · 아빠", 끝 "15:10~15:25 분유 120ml · 아빠"
+// [다 먹었어요](S41b): ml을 비우면 "분유 · 양 안 적음"(0ml로 보이지 않게), 모유 양쪽은 "모유 수유(양쪽)"
 function feedText(feed: NonNullable<ChildStatus["feed"]>) {
   if (feed.kind === "formula") {
     const by = feed.by ? ` · ${feed.by}` : "";
     if (!feed.endedAt) return `분유 중${by}`;
-    return `${koreaTime(feed.startedAt)}~${koreaTime(feed.endedAt)} 분유${feed.ml ? ` ${feed.ml}ml` : ""}${by}`;
+    return `${koreaTime(feed.startedAt)}~${koreaTime(feed.endedAt)} 분유${
+      feed.ml ? ` ${feed.ml}ml` : " · 양 안 적음"
+    }${by}`;
   }
   if (feed.kind === "breast") {
     const sides = feed.sides.map((s) => SIDE_WORD[s]);
@@ -211,7 +214,7 @@ function feedText(feed: NonNullable<ChildStatus["feed"]>) {
       return `모유 수유 중${sides.length ? ` · ${sides[sides.length - 1]}` : ""}${by}`;
     }
     return `${koreaTime(feed.startedAt)}~${koreaTime(feed.endedAt)} 모유 수유${
-      sides.length ? `(${sides.join("→")})` : ""
+      feed.both ? "(양쪽)" : sides.length ? `(${sides.join("→")})` : ""
     }${by}`;
   }
   const name = feed.menu ?? FEED_LABEL[feed.kind];

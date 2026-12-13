@@ -27,8 +27,14 @@ import {
   type TimerActionState,
 } from "./actions";
 import {
+  DURATION_DEFAULT,
+  DURATION_STEPS,
   FEED_MEMO_MAX,
   FEED_MENU_MAX,
+  NO_ML_LABEL,
+  SIDE_CHOICE_LABEL,
+  type FeedMode,
+  type SideChoice,
   FORMULA_ML_MAX,
   FORMULA_ML_MIN,
   FUTURE_MESSAGE,
@@ -195,14 +201,14 @@ type Choice =
   | { type: "meal" }
   | { type: "snack" }
   | { type: "custom" }
-  | { type: "breast"; side: Side }
+  | { type: "breast"; side: SideChoice }
   | { type: "formula" };
 type Remembered =
   | { type: "food"; foodId: string }
   | { type: "meal" }
   | { type: "snack" }
-  | { type: "breast"; side: Side }
-  | { type: "formula" };
+  | { type: "breast"; side: SideChoice; mode?: FeedMode }
+  | { type: "formula"; mode?: FeedMode };
 
 const KIND_LABEL: Record<FeedKind, string> = {
   puree: "이유식",
@@ -215,6 +221,18 @@ const memoryKey = (childId: string) => `ulmyun:last-feed:${childId}`;
 
 // 마지막으로 고른 칸 (이 기기 · 아이마다) [가정]. 그 이유식이 다 떨어졌으면 고르지 않은 채로 연다.
 // 직접 쓰기는 메뉴를 다시 적어야 해서 남기지 않는다
+// 수유 "지금은"도 함께 기억한다 (S41b). 없으면 먹는 중
+function readMode(childId: string): FeedMode {
+  try {
+    const saved = JSON.parse(localStorage.getItem(memoryKey(childId)) ?? "null") as Remembered | null;
+    return saved && (saved.type === "breast" || saved.type === "formula") && saved.mode === "finished"
+      ? "finished"
+      : "ongoing";
+  } catch {
+    return "ongoing";
+  }
+}
+
 function readMemory(childId: string, foods: SheetFood[]): Choice | null {
   try {
     const saved = JSON.parse(localStorage.getItem(memoryKey(childId)) ?? "null") as Remembered | null;
@@ -224,7 +242,7 @@ function readMemory(childId: string, foods: SheetFood[]): Choice | null {
       return food ? { type: "food", food } : null;
     }
     if (saved.type === "breast") {
-      return saved.side === "left" || saved.side === "right"
+      return saved.side === "left" || saved.side === "right" || saved.side === "both"
         ? { type: "breast", side: saved.side }
         : null;
     }
@@ -236,15 +254,17 @@ function readMemory(childId: string, foods: SheetFood[]): Choice | null {
   }
 }
 
-function writeMemory(childId: string, choice: Choice) {
+function writeMemory(childId: string, choice: Choice, mode: FeedMode) {
   try {
     if (choice.type === "custom") return;
     const value: Remembered =
       choice.type === "food"
         ? { type: "food", foodId: choice.food.id }
         : choice.type === "breast"
-          ? { type: "breast", side: choice.side }
-          : { type: choice.type };
+          ? { type: "breast", side: choice.side, mode }
+          : choice.type === "formula"
+            ? { type: "formula", mode }
+            : { type: choice.type };
     localStorage.setItem(memoryKey(childId), JSON.stringify(value));
   } catch {
     // 저장 공간을 못 쓰는 브라우저면 기억하지 않는다
@@ -278,6 +298,19 @@ function FeedSheetBody({
   const [choice, setChoice] = useState<Choice | null>(() => readMemory(child.id, foods));
   const [customKind, setCustomKind] = useState<FeedKind>("puree");
   const time = useTimePicker();
+  // 수유 "지금은" (S41b): 먹는 중 / 다 먹었어요. 같은 아이에게 먹는 중이 있으면 다 먹었어요만 (Q22)
+  const [pickedMode, setPickedMode] = useState<FeedMode>(() => readMode(child.id));
+  const mode: FeedMode = timer ? "finished" : pickedMode;
+  const [duration, setDuration] = useState(DURATION_DEFAULT);
+  const feeding = choice?.type === "breast" || choice?.type === "formula";
+  const finished = feeding && mode === "finished";
+  const pickMode = (next: FeedMode) => {
+    setPickedMode(next);
+    // 양쪽은 다 먹었어요에서만. 먹는 중은 한쪽으로 시작해 [쪽 바꾸기]
+    if (next === "ongoing" && choice?.type === "breast" && choice.side === "both") {
+      setChoice({ type: "breast", side: "left" });
+    }
+  };
 
   const kind: FeedKind | null = !choice
     ? null
@@ -293,15 +326,13 @@ function FeedSheetBody({
   const [opening, startOpening] = useTransition();
   const duplicate = state.status === "duplicate" && changes === submittedAt ? state : null;
 
-  // 진행 중인 수유가 있으면 새 모유는 시작하지 않는다 (묻기는 S18)
-  const blocked = Boolean(timer) && (choice?.type === "breast" || choice?.type === "formula");
 
   return (
     <>
     {timer && <RunningTimer timer={timer} serverNow={serverNow} />}
     <form
       onSubmit={(e) => {
-        if (choice) writeMemory(child.id, choice);
+        if (choice) writeMemory(child.id, choice, mode);
         setSubmittedAt(changes);
         submitKeepingFields(e, action);
       }}
@@ -317,6 +348,8 @@ function FeedSheetBody({
       <input type="hidden" name="food_id" value={choice?.type === "food" ? choice.food.id : ""} />
       <input type="hidden" name="custom" value={choice?.type === "custom" ? "1" : ""} />
       <input type="hidden" name="side" value={choice?.type === "breast" ? choice.side : ""} />
+      <input type="hidden" name="mode" value={feeding ? mode : ""} />
+      <input type="hidden" name="duration" value={finished ? duration : ""} />
       <input type="hidden" name="time_chip" value={time.chip} />
       <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
 
@@ -328,45 +361,47 @@ function FeedSheetBody({
       </div>
 
       <section aria-label={`${callingName(child.nickname)} 먹인 것`} className="flex flex-col gap-3">
-        {/* 모유 (S16) · 분유 (S17): 고르고 [저장]하면 먹는 중이 시작된다. [다 먹었어요]는 S41b */}
+        {/* 모유 (S16) · 분유 (S17): 먹는 중이면 시작만, 다 먹었어요면 시작 · 끝을 한 번에 (S41b) */}
         <div className="grid grid-cols-2 gap-3">
-          {(["left", "right"] as const).map((side) => {
-            const selected = choice?.type === "breast" && choice.side === side;
-            return (
-              <button
-                key={side}
-                type="button"
-                aria-pressed={selected}
-                disabled={Boolean(timer)}
-                onClick={() => setChoice({ type: "breast", side })}
-                className={`${tileClass(selected)} disabled:opacity-50`}
-              >
-                <span className="flex items-center gap-1.5 text-lg font-semibold">
-                  <Milk aria-hidden size={18} className="text-coral" />
-                  모유 {SIDE_LABEL[side]}
-                </span>
-                <span className="text-sm text-muted">먹는 중</span>
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            aria-pressed={choice?.type === "breast"}
+            onClick={() =>
+              setChoice({ type: "breast", side: choice?.type === "breast" ? choice.side : "left" })
+            }
+            className={tileClass(choice?.type === "breast")}
+          >
+            <span className="flex items-center gap-1.5 text-lg font-semibold">
+              <Milk aria-hidden size={18} className="text-coral" />
+              모유
+            </span>
+            <span className="text-sm text-muted">왼쪽 · 오른쪽 · 양쪽</span>
+          </button>
           <button
             type="button"
             aria-pressed={choice?.type === "formula"}
-            disabled={Boolean(timer)}
             onClick={() => setChoice({ type: "formula" })}
-            className={`${tileClass(choice?.type === "formula")} disabled:opacity-50`}
+            className={tileClass(choice?.type === "formula")}
           >
             <span className="flex items-center gap-1.5 text-lg font-semibold">
               <Milk aria-hidden size={18} className="text-coral" />
               분유
             </span>
-            <span className="text-sm text-muted">먹는 중 · 끝낼 때 ml</span>
+            <span className="text-sm text-muted">ml</span>
           </button>
         </div>
-        {timer && (
-          <p role="status" className="text-sm font-semibold text-muted break-keep">
-            {TIMER_RUNNING_MESSAGE}
-          </p>
+
+        {feeding && (
+          <FeedingFields
+            choice={choice}
+            setSide={(side) => setChoice({ type: "breast", side })}
+            mode={mode}
+            pickMode={pickMode}
+            running={Boolean(timer)}
+            duration={duration}
+            setDuration={setDuration}
+            endMs={time.shownMs}
+          />
         )}
 
         <div className="grid grid-cols-2 gap-3">
@@ -432,9 +467,13 @@ function FeedSheetBody({
             {choice.type === "food"
               ? `${choice.food.name} · 남은 ${choice.food.count}개에서 1개 줄어요`
               : choice.type === "breast"
-                ? `모유 ${SIDE_LABEL[choice.side]} · 먹는 중으로 시작해요`
+                ? finished
+                  ? `모유 ${SIDE_CHOICE_LABEL[choice.side]} · 다 먹은 기록으로 남겨요`
+                  : `모유 ${SIDE_CHOICE_LABEL[choice.side]} · 먹는 중으로 시작해요`
                 : choice.type === "formula"
-                  ? "분유 · 먹는 중으로 시작해요. 끝낼 때 양을 적어요"
+                  ? finished
+                    ? "분유 · 다 먹은 기록으로 남겨요"
+                    : "분유 · 먹는 중으로 시작해요. 끝낼 때 양을 적어요"
                 : choice.type === "custom"
                 ? "직접 쓰기"
                 : KIND_LABEL[choice.type]}
@@ -479,7 +518,7 @@ function FeedSheetBody({
         )}
       </section>
 
-      <TimeSection time={time} />
+      <TimeSection time={time} label={finished ? "다 먹은 시각" : "시각"} />
 
       <Field label="메모 (선택)">
         <textarea
@@ -527,7 +566,7 @@ function FeedSheetBody({
         ) : (
           <button
             type="submit"
-            disabled={pending || !choice || time.future || blocked}
+            disabled={pending || !choice || time.future}
             className={buttonClass.primary}
           >
             {pending ? "저장 중…" : "저장"}
@@ -537,6 +576,124 @@ function FeedSheetBody({
     </form>
     </>
   );
+}
+
+// ── 수유 "지금은" · 쪽 · 먹은 시간 · ml (S41b, 11 4-2) ─────────────────────────────
+function FeedingFields({
+  choice,
+  setSide,
+  mode,
+  pickMode,
+  running,
+  duration,
+  setDuration,
+  endMs,
+}: {
+  choice: Choice;
+  setSide: (side: SideChoice) => void;
+  mode: FeedMode;
+  pickMode: (mode: FeedMode) => void;
+  running: boolean;
+  duration: number;
+  setDuration: (minutes: number) => void;
+  endMs: number;
+}) {
+  const finished = mode === "finished";
+  const startMs = endMs - duration * 60_000;
+  return (
+    <div className="flex flex-col gap-4 rounded-field border border-line bg-card p-4">
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 text-base font-medium">지금은</legend>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            aria-pressed={!finished}
+            disabled={running}
+            onClick={() => pickMode("ongoing")}
+            className={`${chipClass(!finished)} disabled:opacity-50`}
+          >
+            먹는 중
+          </button>
+          <button
+            type="button"
+            aria-pressed={finished}
+            onClick={() => pickMode("finished")}
+            className={chipClass(finished)}
+          >
+            다 먹었어요
+          </button>
+        </div>
+        {running && (
+          <p role="status" className="text-sm font-semibold text-muted break-keep">
+            {TIMER_RUNNING_MESSAGE}. 다 먹은 기록은 남길 수 있어요
+          </p>
+        )}
+      </fieldset>
+
+      {choice.type === "breast" && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-base font-medium">쪽</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {(["left", "right", "both"] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                aria-pressed={choice.side === side}
+                disabled={side === "both" && !finished}
+                onClick={() => setSide(side)}
+                className={`${chipClass(choice.side === side)} disabled:opacity-50`}
+              >
+                {SIDE_CHOICE_LABEL[side]}
+              </button>
+            ))}
+          </div>
+          {!finished && (
+            <p className="text-sm text-muted break-keep">먹는 중에는 [쪽 바꾸기]로 바꿔요.</p>
+          )}
+        </fieldset>
+      )}
+
+      {finished && (
+        <Field label="먹은 시간">
+          <select
+            aria-label="먹은 시간"
+            value={duration}
+            onChange={(e) => setDuration(Number(e.target.value))}
+            className={selectClass}
+          >
+            {DURATION_STEPS.map((m) => (
+              <option key={m} value={m}>
+                {m}분
+              </option>
+            ))}
+          </select>
+          <span className="text-base text-muted" aria-live="polite">
+            {clockLabel(startMs)} ~ {clockLabel(endMs)}
+          </span>
+        </Field>
+      )}
+
+      {choice.type === "formula" && finished && (
+        <Field label="먹인 양 (ml, 선택)">
+          <input
+            name="ml"
+            type="number"
+            inputMode="numeric"
+            min={FORMULA_ML_MIN}
+            max={FORMULA_ML_MAX}
+            placeholder={`비우면 "${NO_ML_LABEL}"`}
+            className={inputClass}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
+
+// "오후 1:50" (한국 시간)
+function clockLabel(ms: number) {
+  const { h, m } = kstParts(ms);
+  return `${h >= 12 ? "오후" : "오전"} ${h % 12 || 12}:${pad(m)}`;
 }
 
 // ── 먹이기 기록 고치기 (S42, Q48 · Q11) ─────────────────────────────

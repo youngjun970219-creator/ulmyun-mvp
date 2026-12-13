@@ -98,6 +98,18 @@ export async function afterTimerStarted(input: {
   timeChip?: string;
 }) {
   const supabase = await createClient();
+  // 테스트 숫자: 기록 하나가 생긴 것 (S41b mode ongoing) + 타이머 시작
+  await supabase.rpc("log_event", {
+    event_name: "record_created",
+    event_props: {
+      record_id: input.recordId,
+      kind: input.kind,
+      mode: "ongoing",
+      from: "sheet",
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
+      delay_min: Math.max(0, Math.round((input.savedAt - input.startedAt.getTime()) / 60_000)),
+    },
+  });
   await supabase.rpc("log_event", {
     event_name: "timer_started",
     event_props: {
@@ -169,5 +181,54 @@ export async function afterTimerEnded(input: {
     });
   } catch (e) {
     console.error("[push] 수유 끝 알림 실패", e);
+  }
+}
+
+// [다 먹었어요] (S41b): 시작 · 끝을 한 번에 남겼을 때. 알림은 한 번만
+// "엄마가 13:50~14:05에 은우에게 분유 160ml를 먹였어요" / "…에 모유 수유를 했어요" [제안]
+export async function afterFinishedFeedSaved(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  kind: TimerKind;
+  side: Side | "both" | null;
+  ml: number | null;
+  recordId: string;
+  startedAt: Date;
+  endedAt: Date;
+  savedAt: number;
+  timeChip?: string;
+}) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "record_created",
+    event_props: {
+      record_id: input.recordId,
+      kind: input.kind,
+      mode: "finished",
+      from: "sheet",
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
+      ...(input.side ? { side: input.side } : {}),
+      ...(input.ml ? { ml: input.ml } : {}),
+      minutes: Math.round((input.endedAt.getTime() - input.startedAt.getTime()) / 60_000),
+      delay_min: Math.max(0, Math.round((input.savedAt - input.endedAt.getTime()) / 60_000)),
+    },
+  });
+
+  try {
+    const range = `${koreaTime(input.startedAt)}~${koreaTime(input.endedAt)}`;
+    const toChild = await toChildWord(input.childId);
+    const what =
+      input.kind === "formula"
+        ? `${input.ml ? `분유 ${input.ml}ml를` : "분유를"} 먹였어요`
+        : "모유 수유를 했어요";
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${withSubject(input.displayName)} ${range}에 ${toChild}${what}`,
+      url: "/",
+      tag: `record-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 다 먹었어요 알림 실패", e);
   }
 }

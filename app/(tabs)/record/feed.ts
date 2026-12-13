@@ -8,6 +8,20 @@ export const TIMER_RUNNING_MESSAGE = "진행 중인 수유가 있어요";
 export const FORMULA_ML_MIN = 1;
 export const FORMULA_ML_MAX = 1000;
 
+// 수유 "지금은" (S41b, 11 4-2): 먹는 중(시작 · 끝 따로) / 다 먹었어요(시작 · 끝 한 번에)
+export type FeedMode = "ongoing" | "finished";
+// 모유 쪽: [다 먹었어요]일 때만 양쪽
+export type SideChoice = Side | "both";
+export const SIDE_CHOICE_LABEL: Record<SideChoice, string> = {
+  left: "왼쪽",
+  right: "오른쪽",
+  both: "양쪽",
+};
+// 먹은 시간: 5분 단위 5~120분, 처음 값 15분 [가정]
+export const DURATION_STEPS = Array.from({ length: 24 }, (_, i) => (i + 1) * 5);
+export const DURATION_DEFAULT = 15;
+export const NO_ML_LABEL = "양 안 적음";
+
 // records 표의 칸 제한과 같게 (S14 마이그레이션)
 export const FEED_MENU_MAX = 40;
 export const FEED_MEMO_MAX = 500;

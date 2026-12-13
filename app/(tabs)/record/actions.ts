@@ -8,6 +8,7 @@ import { getCurrentMember } from "@/lib/household";
 import { withObject, withSubject } from "@/lib/names";
 import {
   afterFeedSaved,
+  afterFinishedFeedSaved,
   afterSideSwitched,
   afterTimerEnded,
   afterTimerStarted,
@@ -21,7 +22,10 @@ import {
   TIMER_RUNNING_MESSAGE,
   FORMULA_ML_MAX,
   FORMULA_ML_MIN,
+  DURATION_STEPS,
   type FeedKind,
+  type FeedMode,
+  type SideChoice,
   type Side,
   type TimeChip,
 } from "./feed";
@@ -61,9 +65,26 @@ export async function recordFeed(
   if (!childId || !KINDS.includes(kind)) {
     return { status: "error", message: "무엇을 먹였는지 골라 주세요." };
   }
-  const side = String(formData.get("side") ?? "") as Side;
-  if (kind === "breast" && !SIDES.includes(side)) {
+  // 수유 "지금은" (S41b): 먹는 중 / 다 먹었어요. 모유 양쪽은 다 먹었어요에서만
+  const timerKind = kind === "breast" || kind === "formula";
+  const mode: FeedMode = formData.get("mode") === "finished" ? "finished" : "ongoing";
+  const sideChoice = String(formData.get("side") ?? "") as SideChoice;
+  const side = sideChoice as Side;
+  if (kind === "breast" && !(SIDES.includes(side) || (mode === "finished" && sideChoice === "both"))) {
     return { status: "error", message: "왼쪽·오른쪽을 골라 주세요." };
+  }
+  const duration = Number(formData.get("duration") ?? 0);
+  if (timerKind && mode === "finished" && !DURATION_STEPS.includes(duration)) {
+    return { status: "error", message: "먹은 시간을 골라 주세요." };
+  }
+  // 분유 [다 먹었어요]의 ml: 비우면 "양 안 적음" (S41b)
+  const mlText = String(formData.get("ml") ?? "").trim();
+  let ml: number | null = null;
+  if (kind === "formula" && mode === "finished" && mlText) {
+    ml = Number(mlText);
+    if (!Number.isInteger(ml) || ml < FORMULA_ML_MIN || ml > FORMULA_ML_MAX) {
+      return { status: "error", message: `먹인 양을 ${FORMULA_ML_MIN}~${FORMULA_ML_MAX}ml 사이 숫자로 적거나 비워 주세요.` };
+    }
   }
   if (foodId && kind !== "puree") return { status: "error", message: SAVE_FAILED };
   if (custom && menu.length < 1) {
@@ -78,7 +99,11 @@ export async function recordFeed(
 
   const time = readTime(chip, at);
   if (!time.ok) return { status: "error", message: time.message };
-  const startedAt = time.date;
+  let startedAt = time.date;
+  // [다 먹었어요]: 고른 시각은 다 먹은 시각, 시작은 그보다 먹은 시간만큼 앞
+  const finished = timerKind && mode === "finished";
+  const endedAt = finished ? (time.date ?? new Date()) : null;
+  if (endedAt) startedAt = new Date(endedAt.getTime() - duration * 60_000);
 
   const supabase = await createClient();
 
@@ -94,7 +119,38 @@ export async function recordFeed(
     });
   }
 
-  // 모유(S16) · 분유(S17): 시작만 남긴다. 끝은 진행 중 표시의 [끝]에서
+  // [다 먹었어요] (S41b): 시작 · 끝을 한 번에. 알림도 한 번
+  if (finished && startedAt && endedAt) {
+    const { data, error } = await supabase.rpc("record_finished_feed", {
+      p_child_id: childId,
+      p_kind: kind,
+      p_side: kind === "breast" ? sideChoice : null,
+      p_started_at: startedAt.toISOString(),
+      p_ended_at: endedAt.toISOString(),
+      p_ml: ml,
+      p_memo: memo || null,
+    });
+    if (error?.code === "22008") return { status: "error", message: FUTURE };
+    const saved = Array.isArray(data) ? data[0] : null;
+    if (error || !saved) return { status: "error", message: SAVE_FAILED };
+    await afterFinishedFeedSaved({
+      householdId: member.household_id,
+      userId: user.id,
+      displayName: member.display_name,
+      childId,
+      kind: kind as "breast" | "formula",
+      side: kind === "breast" ? sideChoice : null,
+      ml,
+      recordId: saved.record_id,
+      startedAt,
+      endedAt,
+      savedAt: Date.now(),
+      timeChip: chip,
+    });
+    return goHome(childId);
+  }
+
+  // 모유(S16) · 분유(S17) [먹는 중]: 시작만 남긴다. 끝은 진행 중 표시의 [끝]에서
   if (kind === "breast" || kind === "formula") {
     const { data, error } = await supabase.rpc("start_timer", {
       p_child_id: childId,
