@@ -197,7 +197,13 @@ function koreaTime(iso: string) {
 
 // 먹이기 작은 글씨: "분유 160ml · 아빠 · 오늘 3회 480ml" / 이유식·밥·간식은 메뉴 이름. 남긴 사람은 S14
 // 모유(S16): 진행 중 "모유 수유 중 · 왼쪽 · 엄마", 끝 "14:00~14:20 모유 수유(왼쪽→오른쪽) · 엄마"
+// 분유(S17): 진행 중 "분유 중 · 아빠", 끝 "15:10~15:25 분유 120ml · 아빠"
 function feedText(feed: NonNullable<ChildStatus["feed"]>) {
+  if (feed.kind === "formula") {
+    const by = feed.by ? ` · ${feed.by}` : "";
+    if (!feed.endedAt) return `분유 중${by}`;
+    return `${koreaTime(feed.startedAt)}~${koreaTime(feed.endedAt)} 분유${feed.ml ? ` ${feed.ml}ml` : ""}${by}`;
+  }
   if (feed.kind === "breast") {
     const sides = feed.sides.map((s) => SIDE_WORD[s]);
     const by = feed.by ? ` · ${feed.by}` : "";
@@ -208,10 +214,7 @@ function feedText(feed: NonNullable<ChildStatus["feed"]>) {
       sides.length ? `(${sides.join("→")})` : ""
     }${by}`;
   }
-  const name =
-    feed.kind === "formula" && feed.ml
-      ? `분유 ${feed.ml}ml`
-      : (feed.menu ?? FEED_LABEL[feed.kind]);
+  const name = feed.menu ?? FEED_LABEL[feed.kind];
   const today = feed.todayCount
     ? ` · 오늘 ${feed.todayCount}회${feed.todayMl ? ` ${feed.todayMl}ml` : ""}`
     : "";

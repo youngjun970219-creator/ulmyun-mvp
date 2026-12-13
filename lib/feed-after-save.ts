@@ -72,8 +72,8 @@ export async function afterFeedSaved(input: {
 // ── 시작·끝 기록 (S16 모유, S17에서 분유를 더한다) ─────────────────────
 // 시작과 끝마다 알림, 쪽 바꾸기는 알림 없음 (Q21-6). 다음 시점·지시 문구는 쓰지 않는다 (지킬 것 3)
 
-export type TimerKind = "breast";
-const TIMER_WORD: Record<TimerKind, string> = { breast: "모유 수유" };
+export type TimerKind = "breast" | "formula";
+const TIMER_WORD: Record<TimerKind, string> = { breast: "모유 수유", formula: "분유" };
 export type Side = "left" | "right";
 
 // 아이가 둘 이상이면 "하윤이에게 "
@@ -90,7 +90,8 @@ export async function afterTimerStarted(input: {
   displayName: string;
   childId: string;
   kind: TimerKind;
-  side: Side;
+  /** 모유만 (분유는 null) */
+  side: Side | null;
   recordId: string;
   startedAt: Date;
   savedAt: number;
@@ -102,14 +103,14 @@ export async function afterTimerStarted(input: {
     event_props: {
       record_id: input.recordId,
       kind: input.kind,
-      side: input.side,
+      ...(input.side ? { side: input.side } : {}),
       from: "sheet",
       ...(input.timeChip ? { time_chip: input.timeChip } : {}),
       delay_min: Math.max(0, Math.round((input.savedAt - input.startedAt.getTime()) / 60_000)),
     },
   });
 
-  // "엄마가 14:00에 하윤이에게 모유 수유를 시작했어요"
+  // "엄마가 14:00에 하윤이에게 모유 수유를 시작했어요" / "아빠가 15:10에 분유를 시작했어요"
   try {
     await notifyHousehold(input.householdId, input.userId, {
       body: `${withSubject(input.displayName)} ${koreaTime(input.startedAt)}에 ${await toChildWord(input.childId)}${withObject(TIMER_WORD[input.kind])} 시작했어요`,
@@ -138,6 +139,8 @@ export async function afterTimerEnded(input: {
   recordId: string;
   startedAt: Date;
   endedAt: Date;
+  /** 분유 ml (S17) */
+  ml?: number | null;
 }) {
   const supabase = await createClient();
   await supabase.rpc("log_event", {
@@ -146,13 +149,21 @@ export async function afterTimerEnded(input: {
       record_id: input.recordId,
       kind: input.kind,
       minutes: Math.max(0, Math.round((input.endedAt.getTime() - input.startedAt.getTime()) / 60_000)),
+      ...(input.ml ? { ml: input.ml } : {}),
     },
   });
 
-  // "엄마가 하윤이에게 모유 수유를 끝냈어요 (14:00~14:20)". 시작 알림과 tag를 달리해 따로 울리게 한다
+  // "엄마가 하윤이에게 모유 수유를 끝냈어요 (14:00~14:20)" / "아빠가 분유 120ml를 먹였어요 (15:10~15:25)"
+  // 시작 알림과 tag를 달리해 따로 울리게 한다
   try {
+    const range = `(${koreaTime(input.startedAt)}~${koreaTime(input.endedAt)})`;
+    const toChild = await toChildWord(input.childId);
+    const body =
+      input.kind === "formula"
+        ? `${withSubject(input.displayName)} ${toChild}${input.ml ? `분유 ${input.ml}ml를` : "분유를"} 먹였어요 ${range}`
+        : `${withSubject(input.displayName)} ${toChild}${withObject(TIMER_WORD[input.kind])} 끝냈어요 ${range}`;
     await notifyHousehold(input.householdId, input.userId, {
-      body: `${withSubject(input.displayName)} ${await toChildWord(input.childId)}${withObject(TIMER_WORD[input.kind])} 끝냈어요 (${koreaTime(input.startedAt)}~${koreaTime(input.endedAt)})`,
+      body,
       url: "/",
       tag: `timer-end-${input.recordId}`,
     });

@@ -1,9 +1,12 @@
 // 기록하기 시트 (S15 먹이기 칸 · S41a 시트 틀) 공통 값. 서버 동작과 화면이 같이 쓴다
-export type FeedKind = "puree" | "meal" | "snack" | "breast";
+export type FeedKind = "puree" | "meal" | "snack" | "breast" | "formula";
 // 모유 쪽 (S16)
 export type Side = "left" | "right";
 export const SIDE_LABEL: Record<Side, string> = { left: "왼쪽", right: "오른쪽" };
 export const TIMER_RUNNING_MESSAGE = "진행 중인 수유가 있어요";
+// 분유 ml (S17). 1~1000 [가정]
+export const FORMULA_ML_MIN = 1;
+export const FORMULA_ML_MAX = 1000;
 
 // records 표의 칸 제한과 같게 (S14 마이그레이션)
 export const FEED_MENU_MAX = 40;

@@ -18,6 +18,8 @@ import {
   FUTURE_MESSAGE,
   TIME_CHIPS,
   TIMER_RUNNING_MESSAGE,
+  FORMULA_ML_MAX,
+  FORMULA_ML_MIN,
   type FeedKind,
   type Side,
   type TimeChip,
@@ -29,7 +31,7 @@ const FUTURE = `${FUTURE_MESSAGE}.`;
 const EMPTY = "남은 개수가 없어요. 목록을 다시 확인해 주세요.";
 const SAVE_FAILED = "저장하지 못했어요. 잠시 후 다시 눌러 주세요.";
 const BAD_TIME = "먹인 시각을 다시 골라 주세요.";
-const KINDS: FeedKind[] = ["puree", "meal", "snack", "breast"];
+const KINDS: FeedKind[] = ["puree", "meal", "snack", "breast", "formula"];
 const SIDES: Side[] = ["left", "right"];
 
 // 기록하기 시트의 먹이기 칸 (S15 칸 · S41a 시트). 기록 저장과 준비된 이유식 1개 줄이기는
@@ -84,12 +86,12 @@ export async function recordFeed(
 
   const supabase = await createClient();
 
-  // 모유(S16): 시작만 남긴다. 끝은 진행 중 표시의 [끝]에서
-  if (kind === "breast") {
+  // 모유(S16) · 분유(S17): 시작만 남긴다. 끝은 진행 중 표시의 [끝]에서
+  if (kind === "breast" || kind === "formula") {
     const { data, error } = await supabase.rpc("start_timer", {
       p_child_id: childId,
-      p_kind: "breast",
-      p_side: side,
+      p_kind: kind,
+      p_side: kind === "breast" ? side : null,
       p_started_at: startedAt?.toISOString() ?? null,
       p_memo: memo || null,
     });
@@ -102,8 +104,8 @@ export async function recordFeed(
       userId: user.id,
       displayName: member.display_name,
       childId,
-      kind: "breast",
-      side,
+      kind,
+      side: kind === "breast" ? side : null,
       recordId: started.record_id,
       startedAt: new Date(started.started_at),
       savedAt: Date.now(),
@@ -190,8 +192,17 @@ export async function endTimer(
   if (!member) redirect("/start");
 
   const recordId = String(formData.get("record_id") ?? "");
+  // 분유는 끝낼 때 ml를 넣는다 (S17, Q21-5). 모유는 ml 칸이 없다
+  const mlText = formData.get("ml");
+  let ml: number | null = null;
+  if (mlText !== null) {
+    ml = Number(String(mlText).trim());
+    if (!Number.isInteger(ml) || ml < FORMULA_ML_MIN || ml > FORMULA_ML_MAX) {
+      return { status: "error", message: `먹인 양을 ${FORMULA_ML_MIN}~${FORMULA_ML_MAX}ml 사이 숫자로 적어 주세요.` };
+    }
+  }
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("end_timer", { p_record_id: recordId });
+  const { data, error } = await supabase.rpc("end_timer", { p_record_id: recordId, p_ml: ml });
   const ended = Array.isArray(data) ? data[0] : null;
   if (error?.code === "42501") return { status: "error", message: `${NOT_MINE} ${TIMER_GONE}` };
   if (error || !ended) return { status: "error", message: SAVE_FAILED };
@@ -201,10 +212,11 @@ export async function endTimer(
     userId: user.id,
     displayName: member.display_name,
     childId: ended.child_id,
-    kind: "breast",
+    kind: ended.kind === "formula" ? "formula" : "breast",
     recordId,
     startedAt: new Date(ended.started_at),
     endedAt: new Date(ended.ended_at),
+    ml,
   });
   return goHome(ended.child_id);
 }

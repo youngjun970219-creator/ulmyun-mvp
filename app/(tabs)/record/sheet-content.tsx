@@ -33,6 +33,7 @@ export async function RecordSheetContent({
     { data: foods },
     { data: running },
     { data: members },
+    { data: lastFormulas },
   ] = await Promise.all([
     searchParams,
     cookies(),
@@ -69,7 +70,22 @@ export async function RecordSheetContent({
       .select("user_id, display_name")
       .eq("household_id", member.household_id)
       .returns<{ user_id: string; display_name: string }[]>(),
+    // 지난 분유 ml (S17): 아이마다 가장 최근에 끝낸 분유의 ml가 [끝]의 기본값
+    supabase
+      .from("records")
+      .select("child_id, detail")
+      .eq("kind", "formula")
+      .not("ended_at", "is", null)
+      .is("deleted_at", null)
+      .order("ended_at", { ascending: false })
+      .limit(50)
+      .returns<{ child_id: string; detail: Record<string, unknown> | null }[]>(),
   ]);
+  const lastMl = new Map<string, number>();
+  for (const r of lastFormulas ?? []) {
+    const ml = r.detail?.ml;
+    if (typeof ml === "number" && !lastMl.has(r.child_id)) lastMl.set(r.child_id, ml);
+  }
   const nameOf = new Map((members ?? []).map((m) => [m.user_id, m.display_name]));
   const timers: Record<string, SheetTimer> = Object.fromEntries(
     (running ?? []).map((r) => [
@@ -81,6 +97,7 @@ export async function RecordSheetContent({
         sides: readSides(r.detail?.sides),
         mine: r.created_by === user.id,
         by: nameOf.get(r.created_by) ?? null,
+        lastMl: lastMl.get(r.child_id) ?? null,
       },
     ]),
   );

@@ -19,6 +19,8 @@ import {
 import {
   FEED_MEMO_MAX,
   FEED_MENU_MAX,
+  FORMULA_ML_MAX,
+  FORMULA_ML_MIN,
   FUTURE_MESSAGE,
   SIDE_LABEL,
   TIME_CHIPS,
@@ -39,6 +41,8 @@ export type SheetTimer = {
   /** 내가 시작했으면 [쪽 바꾸기] [끝]이 보인다 */
   mine: boolean;
   by: string | null;
+  /** 분유: 이 아이의 지난 분유 ml. [끝]의 ml 칸 기본값 (S17) */
+  lastMl: number | null;
 };
 
 // 기록하기 시트 (S41a, 11 4-1): ✕ · "기록하기" · 아이 이름 / 종류 칩 / 종류별 칸 / 시각 / [저장].
@@ -140,18 +144,21 @@ type Choice =
   | { type: "meal" }
   | { type: "snack" }
   | { type: "custom" }
-  | { type: "breast"; side: Side };
+  | { type: "breast"; side: Side }
+  | { type: "formula" };
 type Remembered =
   | { type: "food"; foodId: string }
   | { type: "meal" }
   | { type: "snack" }
-  | { type: "breast"; side: Side };
+  | { type: "breast"; side: Side }
+  | { type: "formula" };
 
 const KIND_LABEL: Record<FeedKind, string> = {
   puree: "이유식",
   meal: "밥",
   snack: "간식",
   breast: "모유",
+  formula: "분유",
 };
 const memoryKey = (childId: string) => `ulmyun:last-feed:${childId}`;
 
@@ -170,7 +177,9 @@ function readMemory(childId: string, foods: SheetFood[]): Choice | null {
         ? { type: "breast", side: saved.side }
         : null;
     }
-    return saved.type === "meal" || saved.type === "snack" ? { type: saved.type } : null;
+    return saved.type === "meal" || saved.type === "snack" || saved.type === "formula"
+      ? { type: saved.type }
+      : null;
   } catch {
     return null;
   }
@@ -227,7 +236,7 @@ function FeedSheetBody({
         ? customKind
         : choice.type;
   // 진행 중인 수유가 있으면 새 모유는 시작하지 않는다 (묻기는 S18)
-  const blocked = Boolean(timer) && choice?.type === "breast";
+  const blocked = Boolean(timer) && (choice?.type === "breast" || choice?.type === "formula");
 
   return (
     <>
@@ -253,7 +262,7 @@ function FeedSheetBody({
       </div>
 
       <section aria-label={`${callingName(child.nickname)} 먹인 것`} className="flex flex-col gap-3">
-        {/* 모유 (S16): 고르고 [저장]하면 그 쪽으로 먹는 중이 시작된다. [다 먹었어요]는 S41b */}
+        {/* 모유 (S16) · 분유 (S17): 고르고 [저장]하면 먹는 중이 시작된다. [다 먹었어요]는 S41b */}
         <div className="grid grid-cols-2 gap-3">
           {(["left", "right"] as const).map((side) => {
             const selected = choice?.type === "breast" && choice.side === side;
@@ -274,6 +283,19 @@ function FeedSheetBody({
               </button>
             );
           })}
+          <button
+            type="button"
+            aria-pressed={choice?.type === "formula"}
+            disabled={Boolean(timer)}
+            onClick={() => setChoice({ type: "formula" })}
+            className={`${tileClass(choice?.type === "formula")} disabled:opacity-50`}
+          >
+            <span className="flex items-center gap-1.5 text-lg font-semibold">
+              <Milk aria-hidden size={18} className="text-coral" />
+              분유
+            </span>
+            <span className="text-sm text-muted">먹는 중 · 끝낼 때 ml</span>
+          </button>
         </div>
         {timer && (
           <p role="status" className="text-sm font-semibold text-muted break-keep">
@@ -345,6 +367,8 @@ function FeedSheetBody({
               ? `${choice.food.name} · 남은 ${choice.food.count}개에서 1개 줄어요`
               : choice.type === "breast"
                 ? `모유 ${SIDE_LABEL[choice.side]} · 먹는 중으로 시작해요`
+                : choice.type === "formula"
+                  ? "분유 · 먹는 중으로 시작해요. 끝낼 때 양을 적어요"
                 : choice.type === "custom"
                 ? "직접 쓰기"
                 : KIND_LABEL[choice.type]}
@@ -372,7 +396,7 @@ function FeedSheetBody({
           </fieldset>
         )}
 
-        {choice && choice.type !== "food" && choice.type !== "breast" && (
+        {choice && choice.type !== "food" && choice.type !== "breast" && choice.type !== "formula" && (
           <Field label={choice.type === "custom" ? "메뉴" : "메뉴 (선택)"}>
             <input
               key={choice.type}
@@ -428,8 +452,11 @@ function RunningTimer({ timer, serverNow }: { timer: SheetTimer; serverNow: numb
   const [endState, endAction, ending] = useActionState<TimerActionState, FormData>(endTimer, {
     status: "idle",
   });
+  // 분유는 [끝]을 누르면 ml 칸이 열린다 (S17). 지난번 ml가 기본값
+  const [askMl, setAskMl] = useState(false);
+  const formula = timer.kind === "formula";
   const current = timer.sides[timer.sides.length - 1];
-  const label = timer.kind === "formula" ? "분유" : "모유 수유";
+  const label = formula ? "분유" : "모유 수유";
   const error =
     (endState.status === "error" && endState.message) ||
     (switchState.status === "error" && switchState.message) ||
@@ -445,17 +472,51 @@ function RunningTimer({ timer, serverNow }: { timer: SheetTimer; serverNow: numb
         {timer.mine ? "내가" : withSubject(timer.by ?? "다른 사람")} 시작했어요
         {timer.sides.length > 1 ? ` · ${timer.sides.map((s) => SIDE_LABEL[s]).join("→")}` : ""}
       </p>
-      {timer.mine ? (
+      {timer.mine && formula && askMl ? (
+        <form action={endAction} className="flex flex-col gap-3">
+          <input type="hidden" name="record_id" value={timer.id} />
+          <Field label="먹인 양 (ml)">
+            <input
+              name="ml"
+              type="number"
+              inputMode="numeric"
+              min={FORMULA_ML_MIN}
+              max={FORMULA_ML_MAX}
+              step={1}
+              required
+              autoFocus
+              defaultValue={timer.lastMl ?? ""}
+              placeholder="예: 120"
+              className={inputClass}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={ending}
+              onClick={() => setAskMl(false)}
+              className={buttonClass.secondary}
+            >
+              취소
+            </button>
+            <button type="submit" disabled={ending} className={buttonClass.primary}>
+              {ending ? "저장 중…" : "저장"}
+            </button>
+          </div>
+        </form>
+      ) : timer.mine && formula ? (
+        <button type="button" onClick={() => setAskMl(true)} className={buttonClass.primary}>
+          끝
+        </button>
+      ) : timer.mine ? (
         <div className="grid grid-cols-2 gap-2">
-          {timer.kind === "breast" && (
-            <form action={switchAction}>
-              <input type="hidden" name="record_id" value={timer.id} />
-              <button type="submit" disabled={switching || ending} className={buttonClass.secondary}>
-                {switching ? "바꾸는 중…" : "쪽 바꾸기"}
-              </button>
-            </form>
-          )}
-          <form action={endAction} className={timer.kind === "breast" ? "" : "col-span-2"}>
+          <form action={switchAction}>
+            <input type="hidden" name="record_id" value={timer.id} />
+            <button type="submit" disabled={switching || ending} className={buttonClass.secondary}>
+              {switching ? "바꾸는 중…" : "쪽 바꾸기"}
+            </button>
+          </form>
+          <form action={endAction}>
             <input type="hidden" name="record_id" value={timer.id} />
             <button type="submit" disabled={switching || ending} className={buttonClass.primary}>
               {ending ? "끝내는 중…" : "끝"}
@@ -463,7 +524,9 @@ function RunningTimer({ timer, serverNow }: { timer: SheetTimer; serverNow: numb
           </form>
         </div>
       ) : (
-        <p className="text-sm text-muted break-keep">쪽 바꾸기·끝은 시작한 사람이 눌러요.</p>
+        <p className="text-sm text-muted break-keep">
+          {formula ? "끝은 시작한 사람이 눌러요." : "쪽 바꾸기·끝은 시작한 사람이 눌러요."}
+        </p>
       )}
       {error && <ErrorText>{error}</ErrorText>}
     </Card>
