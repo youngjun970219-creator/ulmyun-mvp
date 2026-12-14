@@ -35,15 +35,22 @@ import {
   endSleep,
   recordDiaper,
   recordFeed,
+  recordActivity,
   recordMedicine,
+  recordNote,
   startSleep,
   switchSide,
   type DiaperFormState,
   type FeedFormState,
   type MedicineFormState,
+  type SimpleFormState,
   type TimerActionState,
 } from "./actions";
 import {
+  ACTIVITY_MINUTES_MAX,
+  ACTIVITY_TYPE_LABEL,
+  NOTE_MAX,
+  type ActivityType,
   DIAPER_COLOR_LABEL,
   DIAPER_TEXTURE_LABEL,
   DIAPER_TYPE_LABEL,
@@ -217,10 +224,18 @@ export function RecordSheet({
         <Loading />
       ) : (
         <>
-          {/* 종류 칩: 수유(S41a) · 잠(S22) · 기저귀(S20) · 약(S23). 기저귀 · 약은 건강 정보 동의한 사람만. 체온 · 활동 · 성장 · 노트는 각 슬라이스에서 */}
+          {/* 종류 칩: 수유(S41a) · 잠(S22) · 기저귀(S20) · 약(S23) · 활동 · 노트(S25). 기저귀 · 약은 건강 정보 동의한 사람만. 체온 · 성장은 각 슬라이스에서 */}
           {/* shrink-0: 시트 내용이 길어도 칩 줄이 눌려 사라지지 않게 (S23) */}
           <div role="group" aria-label="기록 종류" className="-mx-5 flex shrink-0 gap-2 overflow-x-auto px-5">
-            {(["feed", "sleep", ...(healthConsent ? (["diaper", "medicine"] as const) : [])] as SheetKind[]).map((k) => (
+            {(
+              [
+                "feed",
+                "sleep",
+                ...(healthConsent ? (["diaper", "medicine"] as const) : []),
+                "activity",
+                "note",
+              ] as SheetKind[]
+            ).map((k) => (
               <button
                 key={k}
                 type="button"
@@ -244,6 +259,10 @@ export function RecordSheet({
             <DiaperSheetBody key={child.id} child={child} />
           ) : sheetKind === "medicine" && healthConsent ? (
             <MedicineSheetBody key={child.id} child={child} medicines={medicines} />
+          ) : sheetKind === "activity" ? (
+            <ActivitySheetBody key={child.id} child={child} />
+          ) : sheetKind === "note" ? (
+            <NoteSheetBody key={child.id} child={child} />
           ) : (
             // 아이를 바꾸면 그 아이의 "마지막으로 고른 칸"으로 다시 시작한다
             <FeedSheetBody
@@ -825,6 +844,112 @@ function DiaperSheetBody({ child }: { child: SheetKid }) {
       <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
         {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
         <button type="submit" disabled={pending || !type || time.future} className={buttonClass.primary}>
+          {pending ? "저장 중…" : "저장"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── 활동 (S25, Q22): 종류 하나 → (선택) 걸린 시간 → 시각 → [저장]. 가운데 + → [활동] → [목욕] → [저장] ─────
+function ActivitySheetBody({ child }: { child: SheetKid }) {
+  const [state, action, pending] = useActionState<SimpleFormState, FormData>(recordActivity, {
+    status: "idle",
+  });
+  const [type, setType] = useState<ActivityType | null>(null);
+  const time = useTimePicker();
+
+  return (
+    <form onSubmit={(e) => submitKeepingFields(e, action)} className="flex flex-col gap-5">
+      <input type="hidden" name="child_id" value={child.id} />
+      <input type="hidden" name="type" value={type ?? ""} />
+      <input type="hidden" name="time_chip" value={time.chip} />
+      <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
+
+      <section aria-label={`${callingName(child.nickname)} 활동`} className="grid grid-cols-3 gap-3">
+        {(Object.keys(ACTIVITY_TYPE_LABEL) as ActivityType[]).map((t) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={type === t}
+            onClick={() => setType(t)}
+            className={`${tileClass(type === t)} items-center`}
+          >
+            <span className="text-lg font-semibold break-keep">{ACTIVITY_TYPE_LABEL[t]}</span>
+          </button>
+        ))}
+      </section>
+
+      <Field label="걸린 시간 (선택)" hint="분으로 적어요. 비워 두면 시간 없이 남아요.">
+        <span className="flex items-center gap-2">
+          <input
+            name="minutes"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={ACTIVITY_MINUTES_MAX}
+            step={1}
+            placeholder="예: 15"
+            className={inputClass}
+          />
+          <span className="shrink-0 text-lg">분</span>
+        </span>
+      </Field>
+
+      <TimeSection time={time} />
+
+      <Field label="메모 (선택)">
+        <textarea name="memo" rows={2} maxLength={FEED_MEMO_MAX} className={`${inputClass} py-3`} />
+      </Field>
+
+      <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
+        {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
+        <button type="submit" disabled={pending || !type || time.future} className={buttonClass.primary}>
+          {pending ? "저장 중…" : "저장"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── 노트 (S25, Q22): 글 → 시각 → [저장]. 글은 알림에 넣지 않는다 ─────
+function NoteSheetBody({ child }: { child: SheetKid }) {
+  const [state, action, pending] = useActionState<SimpleFormState, FormData>(recordNote, {
+    status: "idle",
+  });
+  const [text, setText] = useState("");
+  const time = useTimePicker();
+
+  return (
+    <form onSubmit={(e) => submitKeepingFields(e, action)} className="flex flex-col gap-5">
+      <input type="hidden" name="child_id" value={child.id} />
+      <input type="hidden" name="time_chip" value={time.chip} />
+      <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
+
+      <Field label={`${callingName(child.nickname)} 노트`}>
+        <textarea
+          name="text"
+          rows={5}
+          maxLength={NOTE_MAX}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="남기고 싶은 일을 적어요"
+          className={`${inputClass} py-3`}
+        />
+        <span className="self-end text-sm text-muted tabular-nums">
+          {text.length}/{NOTE_MAX}
+        </span>
+      </Field>
+
+      <TimeSection time={time} />
+
+      <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
+        {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
+        <button
+          type="submit"
+          disabled={pending || !text.trim() || time.future}
+          className={buttonClass.primary}
+        >
           {pending ? "저장 중…" : "저장"}
         </button>
       </div>

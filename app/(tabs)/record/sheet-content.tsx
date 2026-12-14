@@ -223,8 +223,8 @@ export async function RecordSheetContent({
       // 건강 정보에 동의한 사람에게만 기저귀 · 약 칸이 보인다 (S20 · S23, Q14)
       healthConsent={member.health_consent}
       initialKind={
-        wantedKind === "sleep"
-          ? "sleep"
+        wantedKind === "sleep" || wantedKind === "activity" || wantedKind === "note"
+          ? wantedKind
           : (wantedKind === "diaper" || wantedKind === "medicine") && member.health_consent
             ? wantedKind
             : "feed"

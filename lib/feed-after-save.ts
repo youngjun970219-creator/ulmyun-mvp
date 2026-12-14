@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { callingName, withObject, withSubject } from "@/lib/names";
+import { callingName, withAnd, withObject, withSubject } from "@/lib/names";
 import { notifyHousehold } from "@/lib/push";
 
 // 먹이기 기록을 저장한 뒤 할 일 (S41a 기록하기 시트 · S43 홈 [먹였어요]가 같이 쓴다)
@@ -402,5 +402,99 @@ export async function afterSleepEnded(input: {
     });
   } catch (e) {
     console.error("[push] 잠 끝 알림 실패", e);
+  }
+}
+
+// 활동 (S25): 알림 "아빠가 15:30에 하윤이를 목욕시켰어요 (15분)". 활동은 문장에 아이가 꼭 들어가므로
+// 아이가 하나여도 이름을 넣는다(slices.md 예시). 걸린 시간을 적었을 때만 "(15분)"
+const ACTIVITY_SENTENCE: Record<string, (name: string) => string> = {
+  bath: (name) => `${withObject(name)} 목욕시켰어요`,
+  play: (name) => `${withAnd(name)} 놀았어요`,
+  tummy: (name) => `${name} 터미타임을 했어요`,
+  walk: (name) => `${withAnd(name)} 산책·외출했어요`,
+  other: (name) => `${name} 활동을 남겼어요`,
+};
+
+export async function afterActivitySaved(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  type: string;
+  minutes: number | null;
+  recordId: string;
+  at: Date;
+  savedAt: number;
+  timeChip?: string;
+}) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "record_created",
+    event_props: {
+      record_id: input.recordId,
+      kind: "activity",
+      type: input.type,
+      with_minutes: input.minutes !== null,
+      from: "sheet",
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
+      delay_min: Math.max(0, Math.round((input.savedAt - input.at.getTime()) / 60_000)),
+    },
+  });
+
+  try {
+    const { data: child } = await supabase
+      .from("children")
+      .select("nickname")
+      .eq("id", input.childId)
+      .maybeSingle();
+    const name = callingName(child?.nickname ?? "아이");
+    const sentence = (ACTIVITY_SENTENCE[input.type] ?? ACTIVITY_SENTENCE.other)(name);
+    const minutes = input.minutes ? ` (${input.minutes}분)` : "";
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${sentence}${minutes}`,
+      url: "/",
+      tag: `record-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 활동 알림 실패", e);
+  }
+}
+
+// 노트 (S25): 알림 "엄마가 15:30에 노트를 남겼어요". 글 내용은 알림에 넣지 않는다. 아이가 둘 이상이면 "은우 노트"
+export async function afterNoteSaved(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  length: number;
+  recordId: string;
+  at: Date;
+  savedAt: number;
+  timeChip?: string;
+}) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "record_created",
+    event_props: {
+      record_id: input.recordId,
+      kind: "note",
+      length: input.length,
+      from: "sheet",
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
+      delay_min: Math.max(0, Math.round((input.savedAt - input.at.getTime()) / 60_000)),
+    },
+  });
+
+  try {
+    const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
+    const child = kids?.find((k) => k.id === input.childId);
+    const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}노트를 남겼어요`,
+      url: "/",
+      tag: `record-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 노트 알림 실패", e);
   }
 }

@@ -7,10 +7,12 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { withObject, withSubject } from "@/lib/names";
 import {
+  afterActivitySaved,
   afterDiaperSaved,
   afterFeedSaved,
   afterFinishedFeedSaved,
   afterMedicineSaved,
+  afterNoteSaved,
   afterSideSwitched,
   afterSleepEnded,
   afterSleepStarted,
@@ -19,6 +21,10 @@ import {
 } from "@/lib/feed-after-save";
 import { SELECTED_CHILD_COOKIE, SELECTED_CHILD_MAX_AGE } from "@/lib/selected-child";
 import {
+  ACTIVITY_MINUTES_MAX,
+  ACTIVITY_TYPE_LABEL,
+  NOTE_MAX,
+  type ActivityType,
   FEED_MEMO_MAX,
   FEED_MENU_MAX,
   FUTURE_MESSAGE,
@@ -542,6 +548,115 @@ export async function recordMedicine(
     label: medicineLabel({ name, amount, unit }),
     objectParticle: MEDICINE_UNIT_OBJECT[unit],
     via,
+    recordId: saved.record_id,
+    at: new Date(saved.started_at),
+    savedAt: Date.now(),
+    timeChip: chip,
+  });
+  return goHome(childId);
+}
+
+// ── 활동 · 노트 (S25, Q22). 같은 집 구성원 누구나 (건강 정보 아님) ─────────
+
+export type SimpleFormState = { status: "idle" } | { status: "error"; message: string };
+
+export async function recordActivity(
+  _prev: SimpleFormState,
+  formData: FormData,
+): Promise<SimpleFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const childId = String(formData.get("child_id") ?? "");
+  const type = String(formData.get("type") ?? "") as ActivityType;
+  const minutesText = String(formData.get("minutes") ?? "").trim();
+  const memo = String(formData.get("memo") ?? "").trim();
+  const chip = String(formData.get("time_chip") ?? "now") as TimeChip;
+  const at = String(formData.get("at") ?? "");
+
+  if (!childId) return { status: "error", message: SAVE_FAILED };
+  if (!(type in ACTIVITY_TYPE_LABEL)) return { status: "error", message: "활동 종류를 골라 주세요." };
+  let minutes: number | null = null;
+  if (minutesText) {
+    minutes = Number(minutesText);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > ACTIVITY_MINUTES_MAX) {
+      return {
+        status: "error",
+        message: `걸린 시간은 1분부터 ${ACTIVITY_MINUTES_MAX}분까지 적을 수 있어요.`,
+      };
+    }
+  }
+  if (memo.length > FEED_MEMO_MAX) {
+    return { status: "error", message: `메모는 ${FEED_MEMO_MAX}자까지 적을 수 있어요.` };
+  }
+  const time = readTime(chip, at);
+  if (!time.ok) return { status: "error", message: time.message };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("record_activity", {
+    p_child_id: childId,
+    p_type: type,
+    p_minutes: minutes,
+    p_started_at: time.date?.toISOString() ?? null,
+    p_memo: memo || null,
+  });
+  if (error?.code === "22008") return { status: "error", message: FUTURE };
+  const saved = Array.isArray(data) ? data[0] : null;
+  if (error || !saved) return { status: "error", message: SAVE_FAILED };
+
+  await afterActivitySaved({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId,
+    type,
+    minutes,
+    recordId: saved.record_id,
+    at: new Date(saved.started_at),
+    savedAt: Date.now(),
+    timeChip: chip,
+  });
+  return goHome(childId);
+}
+
+export async function recordNote(
+  _prev: SimpleFormState,
+  formData: FormData,
+): Promise<SimpleFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const childId = String(formData.get("child_id") ?? "");
+  const text = String(formData.get("text") ?? "").trim();
+  const chip = String(formData.get("time_chip") ?? "now") as TimeChip;
+  const at = String(formData.get("at") ?? "");
+
+  if (!childId) return { status: "error", message: SAVE_FAILED };
+  if (!text) return { status: "error", message: "노트에 남길 글을 적어 주세요." };
+  if (text.length > NOTE_MAX) {
+    return { status: "error", message: `노트는 ${NOTE_MAX}자까지 적을 수 있어요.` };
+  }
+  const time = readTime(chip, at);
+  if (!time.ok) return { status: "error", message: time.message };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("record_note", {
+    p_child_id: childId,
+    p_text: text,
+    p_started_at: time.date?.toISOString() ?? null,
+  });
+  if (error?.code === "22008") return { status: "error", message: FUTURE };
+  const saved = Array.isArray(data) ? data[0] : null;
+  if (error || !saved) return { status: "error", message: SAVE_FAILED };
+
+  await afterNoteSaved({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId,
+    length: text.length,
     recordId: saved.record_id,
     at: new Date(saved.started_at),
     savedAt: Date.now(),

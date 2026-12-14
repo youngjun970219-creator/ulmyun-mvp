@@ -66,13 +66,27 @@ export function medicineLabel(m: { name: string; amount: number; unit: MedicineU
   return `${m.name} ${medicineAmountText(m.amount)}${MEDICINE_UNIT_LABEL[m.unit]}`;
 }
 
-// 기록 시트 종류 칩 (S41a 수유 · S22 잠 · S20 기저귀 · S23 약). 다른 종류는 각 슬라이스에서 더한다
-export type SheetKind = "feed" | "sleep" | "diaper" | "medicine";
+// 활동 (S25, Q22): 종류 + 걸린 시간(분, 선택)
+export type ActivityType = "bath" | "play" | "tummy" | "walk" | "other";
+export const ACTIVITY_TYPE_LABEL: Record<ActivityType, string> = {
+  bath: "목욕",
+  play: "놀이",
+  tummy: "터미타임",
+  walk: "산책·외출",
+  other: "기타",
+};
+export const ACTIVITY_MINUTES_MAX = 720;
+export const NOTE_MAX = 500;
+
+// 기록 시트 종류 칩 (S41a 수유 · S22 잠 · S20 기저귀 · S23 약 · S25 활동 · 노트). 다른 종류는 각 슬라이스에서 더한다
+export type SheetKind = "feed" | "sleep" | "diaper" | "medicine" | "activity" | "note";
 export const SHEET_KIND_LABEL: Record<SheetKind, string> = {
   feed: "수유",
   sleep: "잠",
   diaper: "기저귀",
   medicine: "약",
+  activity: "활동",
+  note: "노트",
 };
 
 // records 표의 칸 제한과 같게 (S14 마이그레이션)

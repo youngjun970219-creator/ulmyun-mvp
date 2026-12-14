@@ -1,5 +1,7 @@
 import { durationText } from "@/lib/elapsed";
 import {
+  ACTIVITY_TYPE_LABEL,
+  type ActivityType,
   MEDICINE_UNIT_LABEL,
   medicineAmountText,
   type MedicineUnit,
@@ -42,6 +44,17 @@ export type ChildDaySummary = {
   diaper: { count: number; pee: number; poo: number; both: number; byPerson: PersonCount[] } | null;
   sleep: { count: number; ended: number; minutes: number; open: number; byPerson: PersonCount[] } | null;
   medicines: { at: string; label: string; by: string }[];
+  /** 활동 (S25): 종류별 횟수, 걸린 시간을 적은 것만 더한 분 */
+  activity: {
+    count: number;
+    byType: { type: ActivityType; count: number }[];
+    minutes: number;
+    withMinutes: number;
+    byPerson: PersonCount[];
+  } | null;
+  /** 노트 (S25) */
+  notes: number;
+  /** 노트를 뺀 기록에 붙은 메모 */
   memos: number;
 };
 
@@ -99,6 +112,8 @@ export function summarizeChildDay(
   const diaper = of(["diaper"]);
   const sleep = of(["sleep"]);
   const medicine = of(["medicine"]);
+  const activity = of(["activity"]);
+  const notes = of(["note"]);
 
   const menus = [...new Set(meals.map((r) => r.menu).filter((m): m is string => !!m))];
 
@@ -180,7 +195,25 @@ export function summarizeChildDay(
           : name;
       return { at: r.started_at, label, by: nameOf(r.created_by) };
     }),
-    memos: sorted.filter((r) => r.memo && r.memo.trim()).length,
+    activity: activity.length
+      ? {
+          count: activity.length,
+          byType: (Object.keys(ACTIVITY_TYPE_LABEL) as ActivityType[])
+            .map((type) => ({
+              type,
+              count: activity.filter((r) => (r.detail?.type ?? "other") === type).length,
+            }))
+            .filter((t) => t.count > 0),
+          minutes: activity.reduce(
+            (acc, r) => acc + (typeof r.detail?.minutes === "number" ? r.detail.minutes : 0),
+            0,
+          ),
+          withMinutes: activity.filter((r) => typeof r.detail?.minutes === "number").length,
+          byPerson: countBy(activity, nameOf),
+        }
+      : null,
+    notes: notes.length,
+    memos: sorted.filter((r) => r.kind !== "note" && r.memo && r.memo.trim()).length,
   };
 }
 
@@ -277,6 +310,18 @@ export function summaryLines(s: ChildDaySummary, isToday: boolean): string[] {
     );
   }
 
+  if (s.activity) {
+    const types = s.activity.byType.map((t) => `${ACTIVITY_TYPE_LABEL[t.type]} ${t.count}`).join(", ");
+    // 모두 시간을 적었으면 "총 40분", 일부만 적었으면 "· 시간 적은 1번 총 10분"
+    const total = !s.activity.withMinutes
+      ? ""
+      : s.activity.withMinutes === s.activity.count
+        ? ` 총 ${durationText(s.activity.minutes)}`
+        : ` · 시간 적은 ${s.activity.withMinutes}번 총 ${durationText(s.activity.minutes)}`;
+    lines.push(`활동 ${s.activity.count}번 (${types})${total}${people(s.activity.byPerson)}`);
+  }
+
+  if (s.notes) lines.push(`노트 ${s.notes}개`);
   if (s.memos) lines.push(`메모 ${s.memos}개`);
 
   return lines;
