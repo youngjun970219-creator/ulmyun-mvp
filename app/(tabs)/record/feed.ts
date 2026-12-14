@@ -38,8 +38,9 @@ export const DIAPER_TEXTURE_LABEL: Record<DiaperTexture, string> = {
   normal: "보통",
   hard: "단단함",
 };
-// 기록 시트 종류 칩 (S41a 수유 · S20 기저귀). 다른 종류는 각 슬라이스에서 더한다
-export type SheetKind = "feed" | "diaper";
+// 기록 시트 종류 칩 (S41a 수유 · S22 잠 · S20 기저귀). 다른 종류는 각 슬라이스에서 더한다
+export type SheetKind = "feed" | "sleep" | "diaper";
+export const SHEET_KIND_LABEL: Record<SheetKind, string> = { feed: "수유", sleep: "잠", diaper: "기저귀" };
 
 // records 표의 칸 제한과 같게 (S14 마이그레이션)
 export const FEED_MENU_MAX = 40;

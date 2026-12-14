@@ -30,8 +30,10 @@ import {
   chooseDuplicateEdit,
   editFeed,
   endTimer,
+  endSleep,
   recordDiaper,
   recordFeed,
+  startSleep,
   switchSide,
   type DiaperFormState,
   type FeedFormState,
@@ -45,6 +47,7 @@ import {
   type DiaperColor,
   type DiaperTexture,
   type DiaperType,
+  SHEET_KIND_LABEL,
   type SheetKind,
   DURATION_STEPS,
   FEED_MEMO_MAX,
@@ -97,6 +100,14 @@ export type SheetTimer = {
   lastMl: number | null;
 };
 
+// 진행 중인 잠 (S22). [깼어요]는 누구나
+export type SheetSleep = {
+  id: string;
+  startedAt: string;
+  mine: boolean;
+  by: string | null;
+};
+
 // 기록하기 시트 (S41a, 11 4-1): ✕ · "기록하기" · 아이 이름 / 종류 칩 / 종류별 칸 / 시각 / [저장].
 // 가운데 + · 홈 수유 버튼 · 홈 먹이기 칸이 연다. 종류 칩은 만든 종류만 보인다(지금은 수유 = S15 이유식·밥·간식)
 export function RecordSheet({
@@ -104,6 +115,7 @@ export function RecordSheet({
   initialChildId,
   foods,
   timers,
+  sleeps,
   editing,
   editMissing,
   serverNow,
@@ -113,6 +125,7 @@ export function RecordSheet({
 }: {
   healthConsent: boolean;
   initialKind: SheetKind;
+  sleeps: Record<string, SheetSleep>;
   editing: SheetEdit | null;
   editMissing: boolean;
   kids: SheetKid[];
@@ -189,9 +202,9 @@ export function RecordSheet({
         <Loading />
       ) : (
         <>
-          {/* 종류 칩: 수유(S41a) · 기저귀(S20, 건강 정보 동의한 사람만). 잠 · 약 · 체온 · 활동 · 성장 · 노트는 각 슬라이스에서 */}
+          {/* 종류 칩: 수유(S41a) · 잠(S22) · 기저귀(S20, 건강 정보 동의한 사람만). 약 · 체온 · 활동 · 성장 · 노트는 각 슬라이스에서 */}
           <div role="group" aria-label="기록 종류" className="-mx-5 flex gap-2 overflow-x-auto px-5">
-            {(["feed", ...(healthConsent ? (["diaper"] as const) : [])] as SheetKind[]).map((k) => (
+            {(["feed", "sleep", ...(healthConsent ? (["diaper"] as const) : [])] as SheetKind[]).map((k) => (
               <button
                 key={k}
                 type="button"
@@ -199,11 +212,19 @@ export function RecordSheet({
                 onClick={() => setSheetKind(k)}
                 className={chipClass(sheetKind === k)}
               >
-                {k === "feed" ? "수유" : "기저귀"}
+                {SHEET_KIND_LABEL[k]}
               </button>
             ))}
           </div>
-          {sheetKind === "diaper" && healthConsent ? (
+          {sheetKind === "sleep" ? (
+            <SleepSheetBody
+              key={child.id}
+              child={child}
+              sleep={sleeps[child.id] ?? null}
+              timer={timers[child.id] ?? null}
+              serverNow={serverNow}
+            />
+          ) : sheetKind === "diaper" && healthConsent ? (
             <DiaperSheetBody key={child.id} child={child} />
           ) : (
             // 아이를 바꾸면 그 아이의 "마지막으로 고른 칸"으로 다시 시작한다
@@ -212,6 +233,7 @@ export function RecordSheet({
               child={child}
               foods={foods}
               timer={timers[child.id] ?? null}
+              sleeping={Boolean(sleeps[child.id])}
               serverNow={serverNow}
             />
           )}
@@ -328,11 +350,14 @@ function FeedSheetBody({
   child,
   foods,
   timer,
+  sleeping,
   serverNow,
 }: {
   child: SheetKid;
   foods: SheetFood[];
   timer: SheetTimer | null;
+  /** 자는 중 (S22): [먹는 중]으로 시작하면 잠이 그 시각에 끝난다 */
+  sleeping: boolean;
   serverNow: number;
 }) {
   const [state, action, pending] = useActionState<FeedFormState, FormData>(recordFeed, {
@@ -434,6 +459,7 @@ function FeedSheetBody({
             mode={mode}
             pickMode={pickMode}
             running={Boolean(timer)}
+            sleeping={sleeping}
             duration={duration}
             setDuration={setDuration}
             endMs={time.shownMs}
@@ -614,6 +640,85 @@ function FeedSheetBody({
   );
 }
 
+// ── 잠 칸 (S22, 11 4-2) ─────────────────────────────
+// 자는 중이 아니면: 잠든 시각 → [수면 시작] (홈 [잠] → [수면 시작] = 2번).
+// 자는 중이면: "자는 중 · 1시간 20분째 · 시작: 엄마" + [깼어요](누구나).
+// 수유 중이면: "수유를 먼저 끝낼까요?" + 진행 중인 수유(내가 시작했으면 [끝], 끝내면 시트에 남는다)
+function SleepSheetBody({
+  child,
+  sleep,
+  timer,
+  serverNow,
+}: {
+  child: SheetKid;
+  sleep: SheetSleep | null;
+  timer: SheetTimer | null;
+  serverNow: number;
+}) {
+  const now = useNow(serverNow);
+  const [startState, startAction, starting] = useActionState<TimerActionState, FormData>(startSleep, {
+    status: "idle",
+  });
+  const [endState, endAction, ending] = useActionState<TimerActionState, FormData>(endSleep, {
+    status: "idle",
+  });
+  const time = useTimePicker();
+
+  if (sleep) {
+    return (
+      <Card className="gap-3">
+        <p className="text-lg font-bold break-keep">자는 중 · {sinceText(sleep.startedAt, now)}</p>
+        <p className="text-sm text-muted break-keep">
+          시작: {sleep.mine ? "나" : (sleep.by ?? "다른 사람")}
+        </p>
+        <form action={endAction}>
+          <input type="hidden" name="record_id" value={sleep.id} />
+          <button type="submit" disabled={ending} className={buttonClass.primary}>
+            {ending ? "저장 중…" : "깼어요"}
+          </button>
+        </form>
+        {endState.status === "error" && <ErrorText>{endState.message}</ErrorText>}
+      </Card>
+    );
+  }
+
+  return (
+    <>
+    {/* 진행 중인 수유 카드는 안에 폼이 있어 아래 폼 밖에 둔다 */}
+    {timer && (
+      <section aria-label="진행 중인 수유" className="flex flex-col gap-3">
+        <p role="status" className="text-base font-semibold break-keep">
+          수유를 먼저 끝낼까요?
+        </p>
+        <RunningTimer timer={timer} serverNow={serverNow} stay />
+      </section>
+    )}
+    <form onSubmit={(e) => submitKeepingFields(e, startAction)} className="flex flex-col gap-5">
+      <input type="hidden" name="child_id" value={child.id} />
+      <input type="hidden" name="time_chip" value={time.chip} />
+      <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
+
+      <TimeSection time={time} label="잠든 시각" />
+
+      <Field label="메모 (선택)">
+        <textarea name="memo" rows={2} maxLength={FEED_MEMO_MAX} className={`${inputClass} py-3`} />
+      </Field>
+
+      <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
+        {startState.status === "error" && <ErrorText>{startState.message}</ErrorText>}
+        <button
+          type="submit"
+          disabled={starting || time.future || Boolean(timer)}
+          className={buttonClass.primary}
+        >
+          {starting ? "저장 중…" : "수면 시작"}
+        </button>
+      </div>
+    </form>
+    </>
+  );
+}
+
 // ── 기저귀 칸 (S20, 11 4-2) ─────────────────────────────
 // [소변] [대변] [둘 다] → (대변 · 둘 다) 색 · 상태 선택 → 시각 → [저장]. 판정 글은 쓰지 않는다
 // 탭: 홈 [기저귀] → [소변] → [저장] = 3번 (지킬 것 2)
@@ -716,6 +821,7 @@ function FeedingFields({
   mode,
   pickMode,
   running,
+  sleeping,
   duration,
   setDuration,
   endMs,
@@ -725,6 +831,7 @@ function FeedingFields({
   mode: FeedMode;
   pickMode: (mode: FeedMode) => void;
   running: boolean;
+  sleeping: boolean;
   duration: number;
   setDuration: (minutes: number) => void;
   endMs: number;
@@ -757,6 +864,11 @@ function FeedingFields({
         {running && (
           <p role="status" className="text-sm font-semibold text-muted break-keep">
             {TIMER_RUNNING_MESSAGE}. 다 먹은 기록은 남길 수 있어요
+          </p>
+        )}
+        {sleeping && !finished && (
+          <p role="status" className="text-sm font-semibold text-muted break-keep">
+            자는 중이에요. 먹는 중으로 시작하면 잠이 그 시각에 끝나요.
           </p>
         )}
       </fieldset>
@@ -945,7 +1057,16 @@ function localMinute(ms: number) {
 
 // ── 진행 중인 수유 (S16, F3): "모유 수유 중 · 12분째 · 지금 왼쪽" ─────────────────
 // [쪽 바꾸기] [끝]은 시작한 사람에게만 보인다(Q21-3). 다른 사람은 표시만 본다. 언제 끝내라는 말은 없다 (지킬 것 3)
-function RunningTimer({ timer, serverNow }: { timer: SheetTimer; serverNow: number }) {
+// stay: 잠 칸(S22)에서 끝내면 시트에 남는다
+function RunningTimer({
+  timer,
+  serverNow,
+  stay = false,
+}: {
+  timer: SheetTimer;
+  serverNow: number;
+  stay?: boolean;
+}) {
   const now = useNow(serverNow);
   const [switchState, switchAction, switching] = useActionState<TimerActionState, FormData>(
     switchSide,
@@ -977,6 +1098,7 @@ function RunningTimer({ timer, serverNow }: { timer: SheetTimer; serverNow: numb
       {timer.mine && formula && askMl ? (
         <form action={endAction} className="flex flex-col gap-3">
           <input type="hidden" name="record_id" value={timer.id} />
+          {stay && <input type="hidden" name="stay" value="1" />}
           <Field label="먹인 양 (ml)">
             <input
               name="ml"
@@ -1020,6 +1142,7 @@ function RunningTimer({ timer, serverNow }: { timer: SheetTimer; serverNow: numb
           </form>
           <form action={endAction}>
             <input type="hidden" name="record_id" value={timer.id} />
+            {stay && <input type="hidden" name="stay" value="1" />}
             <button type="submit" disabled={switching || ending} className={buttonClass.primary}>
               {ending ? "끝내는 중…" : "끝"}
             </button>

@@ -29,7 +29,7 @@ const FEED_LABEL: Record<string, string> = {
 };
 const DIAPER_LABEL = { pee: "소변", poo: "대변", both: "소변·대변" } as const;
 
-// 기록 버튼: 수유 · 기저귀(S20)는 이 아이로 기록하기 시트를 그 칸으로 연다. 잠은 S22 전까지 "곧 열려요",
+// 기록 버튼: 수유 · 잠(S22) · 기저귀(S20)는 이 아이로 기록하기 시트를 그 칸으로 연다.
 // 성장은 S24 전까지 /growth "곧 열려요" (12/11 사용자 결정, Q36과 같게).
 // 기저귀는 건강 정보에 동의한 사람에게만 보인다(Q14)
 const RECORD_BUTTONS: {
@@ -39,7 +39,7 @@ const RECORD_BUTTONS: {
   health?: true;
 }[] = [
   { label: "수유", href: (id) => `/record?child=${id}`, icon: Milk },
-  { label: "잠", href: () => "/record/soon", icon: Moon },
+  { label: "잠", href: (id) => `/record?child=${id}&kind=sleep`, icon: Moon },
   { label: "기저귀", href: (id) => `/record?child=${id}&kind=diaper`, icon: Droplets, health: true },
   { label: "성장", href: () => "/growth", icon: Ruler },
 ];
@@ -101,9 +101,13 @@ export function ChildCard({
         </div>
         {/* 진행 중인 수유 배지를 누르면 기록 시트에서 [쪽 바꾸기] [끝] (S16, F3). 버튼은 시작한 사람에게만 보인다 */}
         {badge &&
-          (feeding && !(sleep && !sleep.endedAt) ? (
+          (feeding || (sleep && !sleep.endedAt) ? (
             <Link
-              href={`/record?child=${childId}`}
+              href={
+                sleep && !sleep.endedAt
+                  ? `/record?child=${childId}&kind=sleep`
+                  : `/record?child=${childId}`
+              }
               className="mt-1 shrink-0 rounded-full bg-coral-soft px-3 py-1 text-xs font-bold text-coral-dark active:bg-line"
             >
               {badge}
@@ -151,6 +155,7 @@ export function ChildCard({
         <StatusCell
           icon={Moon}
           label="잠"
+          href={`/record?child=${childId}&kind=sleep`}
           big={
             sleep
               ? sleep.endedAt
@@ -158,7 +163,14 @@ export function ChildCard({
                 : sinceText(sleep.startedAt, now)
               : null
           }
-          small={sleep ? `오늘 ${durationText(sleep.todayMinutes)}` : null}
+          small={
+            // 끝난 잠: "13:10~14:30 · 오늘 2시간 10분" / 자는 중: "시작: 엄마" (S22). 다음 잠 예측은 쓰지 않는다
+            sleep
+              ? sleep.endedAt
+                ? `${koreaTime(sleep.startedAt)}~${koreaTime(sleep.endedAt)} · 오늘 ${durationText(sleep.todayMinutes)}`
+                : `시작: ${sleep.by ?? "구성원"}`
+              : null
+          }
         />
         <StatusCell
           icon={Pill}

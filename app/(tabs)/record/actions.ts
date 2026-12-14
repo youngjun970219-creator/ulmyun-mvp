@@ -11,6 +11,8 @@ import {
   afterFeedSaved,
   afterFinishedFeedSaved,
   afterSideSwitched,
+  afterSleepEnded,
+  afterSleepStarted,
   afterTimerEnded,
   afterTimerStarted,
 } from "@/lib/feed-after-save";
@@ -157,8 +159,17 @@ export async function recordFeed(
     return goHome(childId);
   }
 
-  // 모유(S16) · 분유(S17) [먹는 중]: 시작만 남긴다. 끝은 진행 중 표시의 [끝]에서
+  // 모유(S16) · 분유(S17) [먹는 중]: 시작만 남긴다. 끝은 진행 중 표시의 [끝]에서.
+  // 자는 중이면 DB가 잠을 수유 시작 시각에 끝낸다(S22, 12/13 사용자 결정). 알림은 수유 시작 하나만 [가정]
   if (kind === "breast" || kind === "formula") {
+    const { data: sleeping } = await supabase
+      .from("records")
+      .select("id")
+      .eq("child_id", childId)
+      .eq("kind", "sleep")
+      .is("ended_at", null)
+      .is("deleted_at", null)
+      .maybeSingle<{ id: string }>();
     const { data, error } = await supabase.rpc("start_timer", {
       p_child_id: childId,
       p_kind: kind,
@@ -182,6 +193,12 @@ export async function recordFeed(
       savedAt: Date.now(),
       timeChip: chip,
     });
+    if (sleeping) {
+      await supabase.rpc("log_event", {
+        event_name: "timer_ended",
+        event_props: { record_id: sleeping.id, kind: "sleep", by: "feed_start", feed_record_id: started.record_id },
+      });
+    }
     return goHome(childId);
   }
 
@@ -502,6 +519,7 @@ export async function endTimer(
   if (error?.code === "42501") return { status: "error", message: `${NOT_MINE} ${TIMER_GONE}` };
   if (error || !ended) return { status: "error", message: SAVE_FAILED };
 
+  const stay = formData.get("stay") === "1";
   await afterTimerEnded({
     householdId: member.household_id,
     userId: user.id,
@@ -512,6 +530,84 @@ export async function endTimer(
     startedAt: new Date(ended.started_at),
     endedAt: new Date(ended.ended_at),
     ml,
+  });
+  // 잠 칸의 "수유를 먼저 끝낼까요?"에서 끝내면 시트에 남아 바로 [수면 시작]을 누른다 (S22)
+  if (stay) {
+    refresh();
+    return { status: "idle" };
+  }
+  return goHome(ended.child_id);
+}
+
+// ── 수면 시작 · 끝 (S22) ─────────────────────────────
+// 시작 · 끝 모두 같은 집 누구나. 수유 중에는 시작하지 않는다(DB도 막는다)
+export async function startSleep(
+  _prev: TimerActionState,
+  formData: FormData,
+): Promise<TimerActionState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const childId = String(formData.get("child_id") ?? "");
+  const memo = String(formData.get("memo") ?? "").trim();
+  const chip = String(formData.get("time_chip") ?? "now") as TimeChip;
+  const time = readTime(chip, String(formData.get("at") ?? ""));
+  if (!childId) return { status: "error", message: SAVE_FAILED };
+  if (!time.ok) return { status: "error", message: time.message };
+  if (memo.length > FEED_MEMO_MAX) {
+    return { status: "error", message: `메모는 ${FEED_MEMO_MAX}자까지 적을 수 있어요.` };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("start_sleep", {
+    p_child_id: childId,
+    p_started_at: time.date?.toISOString() ?? null,
+    p_memo: memo || null,
+  });
+  if (error?.code === "22008") return { status: "error", message: FUTURE };
+  if (error?.code === "23505") return { status: "error", message: "이미 자는 중이에요." };
+  if (error?.code === "23P01") return { status: "error", message: "진행 중인 수유가 있어요. 수유를 먼저 끝내 주세요." };
+  const started = Array.isArray(data) ? data[0] : null;
+  if (error || !started) return { status: "error", message: SAVE_FAILED };
+
+  await afterSleepStarted({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId,
+    recordId: started.record_id,
+    startedAt: new Date(started.started_at),
+    savedAt: Date.now(),
+    timeChip: chip,
+  });
+  return goHome(childId);
+}
+
+export async function endSleep(
+  _prev: TimerActionState,
+  formData: FormData,
+): Promise<TimerActionState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const recordId = String(formData.get("record_id") ?? "");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("end_sleep", { p_record_id: recordId });
+  const ended = Array.isArray(data) ? data[0] : null;
+  if (error?.code === "42501") return { status: "error", message: TIMER_GONE };
+  if (error || !ended) return { status: "error", message: SAVE_FAILED };
+
+  await afterSleepEnded({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId: ended.child_id,
+    recordId,
+    startedAt: new Date(ended.started_at),
+    endedAt: new Date(ended.ended_at),
+    startedBy: ended.created_by,
   });
   return goHome(ended.child_id);
 }

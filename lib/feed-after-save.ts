@@ -278,3 +278,80 @@ export async function afterDiaperSaved(input: {
     console.error("[push] 기저귀 알림 실패", e);
   }
 }
+
+// 수면 (S22): 알림 "은우가 13:10에 잠들었어요 (엄마)" / "은우가 14:30에 깼어요 (아빠)". 다음 잠 시간 같은 예측은 쓰지 않는다
+async function childSubject(childId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.from("children").select("nickname").eq("id", childId).maybeSingle();
+  return withSubject(data?.nickname ? callingName(data.nickname) : "아이");
+}
+
+export async function afterSleepStarted(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  recordId: string;
+  startedAt: Date;
+  savedAt: number;
+  timeChip?: string;
+}) {
+  const supabase = await createClient();
+  const delay = Math.max(0, Math.round((input.savedAt - input.startedAt.getTime()) / 60_000));
+  await supabase.rpc("log_event", {
+    event_name: "record_created",
+    event_props: {
+      record_id: input.recordId,
+      kind: "sleep",
+      mode: "ongoing",
+      from: "sheet",
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
+      delay_min: delay,
+    },
+  });
+  await supabase.rpc("log_event", {
+    event_name: "timer_started",
+    event_props: { record_id: input.recordId, kind: "sleep", delay_min: delay },
+  });
+  try {
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${await childSubject(input.childId)} ${koreaTime(input.startedAt)}에 잠들었어요 (${input.displayName})`,
+      url: "/",
+      tag: `sleep-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 잠 시작 알림 실패", e);
+  }
+}
+
+export async function afterSleepEnded(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  recordId: string;
+  startedAt: Date;
+  endedAt: Date;
+  startedBy: string;
+}) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "timer_ended",
+    event_props: {
+      record_id: input.recordId,
+      kind: "sleep",
+      by: "wake_button",
+      same_person: input.startedBy === input.userId,
+      minutes: Math.round((input.endedAt.getTime() - input.startedAt.getTime()) / 60_000),
+    },
+  });
+  try {
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${await childSubject(input.childId)} ${koreaTime(input.endedAt)}에 깼어요 (${input.displayName})`,
+      url: "/",
+      tag: `sleep-end-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 잠 끝 알림 실패", e);
+  }
+}

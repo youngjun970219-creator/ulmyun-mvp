@@ -36,6 +36,8 @@ export type ChildStatus = {
     startedAt: string;
     endedAt: string | null;
     todayMinutes: number;
+    /** 재운 사람 (S22) */
+    by: string | null;
   } | null;
   medicine: { at: string; name: string | null; isToday: boolean } | null;
 };
@@ -186,6 +188,7 @@ export async function getChildrenStatus(
         startedAt: row.started_at,
         endedAt: row.ended_at,
         todayMinutes,
+        by: nameOf.get(row.created_by) ?? null,
       };
     } else if (group === "medicine") {
       status.medicine = {

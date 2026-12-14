@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { SELECTED_CHILD_COOKIE } from "@/lib/selected-child";
 import { readSides } from "@/lib/child-status";
-import { RecordSheet, type SheetEdit, type SheetTimer } from "./record-sheet";
+import { RecordSheet, type SheetEdit, type SheetSleep, type SheetTimer } from "./record-sheet";
 
 // 서버가 시트를 그린 시각. 진행 중 "N분째"를 이 시각부터 센다(화면에서 1분마다 다시 센다)
 function readNow() {
@@ -36,6 +36,7 @@ export async function RecordSheetContent({
     { data: running },
     { data: members },
     { data: lastFormulas },
+    { data: sleeping },
   ] = await Promise.all([
     searchParams,
     cookies(),
@@ -82,6 +83,14 @@ export async function RecordSheetContent({
       .order("ended_at", { ascending: false })
       .limit(50)
       .returns<{ child_id: string; detail: Record<string, unknown> | null }[]>(),
+    // 진행 중인 잠 (S22): 누가 재웠는지. [깼어요]는 누구나
+    supabase
+      .from("records")
+      .select("id, child_id, started_at, created_by")
+      .eq("kind", "sleep")
+      .is("ended_at", null)
+      .is("deleted_at", null)
+      .returns<{ id: string; child_id: string; started_at: string; created_by: string }[]>(),
   ]);
   const lastMl = new Map<string, number>();
   for (const r of lastFormulas ?? []) {
@@ -100,6 +109,18 @@ export async function RecordSheetContent({
         mine: r.created_by === user.id,
         by: nameOf.get(r.created_by) ?? null,
         lastMl: lastMl.get(r.child_id) ?? null,
+      },
+    ]),
+  );
+
+  const sleeps: Record<string, SheetSleep> = Object.fromEntries(
+    (sleeping ?? []).map((r) => [
+      r.child_id,
+      {
+        id: r.id,
+        startedAt: r.started_at,
+        mine: r.created_by === user.id,
+        by: nameOf.get(r.created_by) ?? null,
       },
     ]),
   );
@@ -158,13 +179,20 @@ export async function RecordSheetContent({
       initialChildId={child?.id ?? null}
       foods={foods ?? []}
       timers={timers}
+      sleeps={sleeps}
       editing={editing}
       editMissing={Boolean(editId) && !editing}
       serverNow={readNow()}
       mode={mode}
       // 건강 정보에 동의한 사람에게만 기저귀 칸이 보인다 (S20, Q14)
       healthConsent={member.health_consent}
-      initialKind={wantedKind === "diaper" && member.health_consent ? "diaper" : "feed"}
+      initialKind={
+        wantedKind === "sleep"
+          ? "sleep"
+          : wantedKind === "diaper" && member.health_consent
+            ? "diaper"
+            : "feed"
+      }
     />
   );
 }
