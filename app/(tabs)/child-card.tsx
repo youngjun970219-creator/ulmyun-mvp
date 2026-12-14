@@ -175,6 +175,8 @@ export function ChildCard({
         <StatusCell
           icon={Pill}
           label="약"
+          // 약 칸을 누르면 약 시트 (S23). 건강 정보에 동의한 사람만 남길 수 있어 그때만 잇는다
+          href={healthConsent ? `/record?child=${childId}&kind=medicine` : undefined}
           big={medicine ? agoText(medicine.at, now) : null}
           small={
             medicine

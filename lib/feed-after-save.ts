@@ -279,6 +279,55 @@ export async function afterDiaperSaved(input: {
   }
 }
 
+// 투약 (S23): 알림 "엄마가 14:20에 해열제 4ml를 먹였어요". 아이가 둘 이상이면 "은우에게"를 붙인다.
+// 약 추천 · 용량 안내 · 다음 투약 가능 시간은 쓰지 않는다 (지킬 것 3)
+export async function afterMedicineSaved(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  name: string;
+  amount: number;
+  unit: string;
+  /** "해열제 4ml" */
+  label: string;
+  /** 단위 읽는 소리에 맞춘 "을/를" */
+  objectParticle: string;
+  /** 어떻게 남겼나: 약 버튼 · [고치기] · [새 약] */
+  via: string;
+  recordId: string;
+  at: Date;
+  savedAt: number;
+  timeChip?: string;
+}) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "record_created",
+    event_props: {
+      record_id: input.recordId,
+      kind: "medicine",
+      unit: input.unit,
+      via: input.via,
+      from: "sheet",
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
+      delay_min: Math.max(0, Math.round((input.savedAt - input.at.getTime()) / 60_000)),
+    },
+  });
+
+  try {
+    const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
+    const child = kids?.find((k) => k.id === input.childId);
+    const toWhom = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)}에게 ` : "";
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${toWhom}${input.label}${input.objectParticle} 먹였어요`,
+      url: "/",
+      tag: `record-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 투약 알림 실패", e);
+  }
+}
+
 // 수면 (S22): 알림 "은우가 13:10에 잠들었어요 (엄마)" / "은우가 14:30에 깼어요 (아빠)". 다음 잠 시간 같은 예측은 쓰지 않는다
 async function childSubject(childId: string) {
   const supabase = await createClient();

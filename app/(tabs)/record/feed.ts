@@ -38,9 +38,42 @@ export const DIAPER_TEXTURE_LABEL: Record<DiaperTexture, string> = {
   normal: "보통",
   hard: "단단함",
 };
-// 기록 시트 종류 칩 (S41a 수유 · S22 잠 · S20 기저귀). 다른 종류는 각 슬라이스에서 더한다
-export type SheetKind = "feed" | "sleep" | "diaper";
-export const SHEET_KIND_LABEL: Record<SheetKind, string> = { feed: "수유", sleep: "잠", diaper: "기저귀" };
+// 투약 (S23, Q22): 약 이름 · 양 · 단위. 약 추천 · 용량 안내 · 다음 투약 가능 시간은 없다
+export type MedicineUnit = "ml" | "mg" | "tablet" | "packet" | "drop";
+export const MEDICINE_UNIT_LABEL: Record<MedicineUnit, string> = {
+  ml: "ml",
+  mg: "mg",
+  tablet: "정",
+  packet: "포",
+  drop: "방울",
+};
+// "해열제 4ml를" 처럼 단위 읽는 소리에 맞춘 조사
+export const MEDICINE_UNIT_OBJECT: Record<MedicineUnit, string> = {
+  ml: "를",
+  mg: "을",
+  tablet: "을",
+  packet: "를",
+  drop: "을",
+};
+export const MEDICINE_NAME_MAX = 20;
+export const MEDICINE_AMOUNT_MAX = 1000;
+// 버튼에 보이는 양: 4 / 2.5 (소수 둘째 자리까지)
+export function medicineAmountText(amount: number) {
+  return String(Math.round(amount * 100) / 100);
+}
+// "해열제 4ml" / "감기약 1포"
+export function medicineLabel(m: { name: string; amount: number; unit: MedicineUnit }) {
+  return `${m.name} ${medicineAmountText(m.amount)}${MEDICINE_UNIT_LABEL[m.unit]}`;
+}
+
+// 기록 시트 종류 칩 (S41a 수유 · S22 잠 · S20 기저귀 · S23 약). 다른 종류는 각 슬라이스에서 더한다
+export type SheetKind = "feed" | "sleep" | "diaper" | "medicine";
+export const SHEET_KIND_LABEL: Record<SheetKind, string> = {
+  feed: "수유",
+  sleep: "잠",
+  diaper: "기저귀",
+  medicine: "약",
+};
 
 // records 표의 칸 제한과 같게 (S14 마이그레이션)
 export const FEED_MENU_MAX = 40;

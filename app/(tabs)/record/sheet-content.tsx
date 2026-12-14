@@ -4,7 +4,17 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { SELECTED_CHILD_COOKIE } from "@/lib/selected-child";
 import { readSides } from "@/lib/child-status";
-import { RecordSheet, type SheetEdit, type SheetSleep, type SheetTimer } from "./record-sheet";
+import {
+  RecordSheet,
+  type SheetEdit,
+  type SheetMedicine,
+  type SheetSleep,
+  type SheetTimer,
+} from "./record-sheet";
+import { MEDICINE_UNIT_LABEL, type MedicineUnit } from "./feed";
+
+// 약 버튼은 최근에 쓴 약부터 8개까지 [가정]
+const MEDICINE_BUTTONS_MAX = 8;
 
 // 서버가 시트를 그린 시각. 진행 중 "N분째"를 이 시각부터 센다(화면에서 1분마다 다시 센다)
 function readNow() {
@@ -19,7 +29,7 @@ export async function RecordSheetContent({
   mode,
 }: {
   // edit: 고칠 기록 번호 (S42 [그 기록 고치기])
-  // kind: 처음 열 종류 칸 (S20 홈 [기저귀] → diaper)
+  // kind: 처음 열 종류 칸 (S20 홈 [기저귀] → diaper, S23 홈 약 칸 → medicine)
   searchParams: Promise<{ child?: string; edit?: string; kind?: string }>;
   mode: "modal" | "page";
 }) {
@@ -37,6 +47,7 @@ export async function RecordSheetContent({
     { data: members },
     { data: lastFormulas },
     { data: sleeping },
+    { data: medicineRows },
   ] = await Promise.all([
     searchParams,
     cookies(),
@@ -91,7 +102,28 @@ export async function RecordSheetContent({
       .is("ended_at", null)
       .is("deleted_at", null)
       .returns<{ id: string; child_id: string; started_at: string; created_by: string }[]>(),
+    // 약 버튼 (S23): 이 집 투약 기록에서 약 이름마다 가장 최근의 양 · 단위. 동의한 사람만 칸이 보인다
+    member.health_consent
+      ? supabase
+          .from("records")
+          .select("detail")
+          .eq("kind", "medicine")
+          .is("deleted_at", null)
+          .order("started_at", { ascending: false })
+          .limit(200)
+          .returns<{ detail: Record<string, unknown> | null }[]>()
+      : Promise.resolve({ data: [] as { detail: Record<string, unknown> | null }[] }),
   ]);
+  const medicines: SheetMedicine[] = [];
+  for (const r of medicineRows ?? []) {
+    const name = r.detail?.name;
+    const amount = r.detail?.amount;
+    const unit = r.detail?.unit;
+    if (typeof name !== "string" || typeof amount !== "number" || typeof unit !== "string") continue;
+    if (!(unit in MEDICINE_UNIT_LABEL) || medicines.some((m) => m.name === name)) continue;
+    medicines.push({ name, amount, unit: unit as MedicineUnit });
+    if (medicines.length >= MEDICINE_BUTTONS_MAX) break;
+  }
   const lastMl = new Map<string, number>();
   for (const r of lastFormulas ?? []) {
     const ml = r.detail?.ml;
@@ -175,22 +207,26 @@ export async function RecordSheetContent({
 
   return (
     <RecordSheet
+      // 시트는 열 때마다 같은 화면 조각을 다시 써서, 앞서 고른 아이 · 종류가 남는다(S23에서 찾음).
+      // 주소의 아이 · 종류 · 고칠 기록이 바뀌면 새로 그린다. 같은 주소에서 다시 불러올 때(S22 [끝] 뒤)는 그대로 둔다
+      key={`${child?.id ?? ""}|${wantedKind ?? ""}|${editId ?? ""}`}
       kids={list}
       initialChildId={child?.id ?? null}
       foods={foods ?? []}
       timers={timers}
       sleeps={sleeps}
+      medicines={medicines}
       editing={editing}
       editMissing={Boolean(editId) && !editing}
       serverNow={readNow()}
       mode={mode}
-      // 건강 정보에 동의한 사람에게만 기저귀 칸이 보인다 (S20, Q14)
+      // 건강 정보에 동의한 사람에게만 기저귀 · 약 칸이 보인다 (S20 · S23, Q14)
       healthConsent={member.health_consent}
       initialKind={
         wantedKind === "sleep"
           ? "sleep"
-          : wantedKind === "diaper" && member.health_consent
-            ? "diaper"
+          : (wantedKind === "diaper" || wantedKind === "medicine") && member.health_consent
+            ? wantedKind
             : "feed"
       }
     />

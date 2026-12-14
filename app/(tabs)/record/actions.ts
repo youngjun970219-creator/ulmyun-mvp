@@ -10,6 +10,7 @@ import {
   afterDiaperSaved,
   afterFeedSaved,
   afterFinishedFeedSaved,
+  afterMedicineSaved,
   afterSideSwitched,
   afterSleepEnded,
   afterSleepStarted,
@@ -29,6 +30,12 @@ import {
   DIAPER_COLOR_LABEL,
   DIAPER_TEXTURE_LABEL,
   DIAPER_TYPE_LABEL,
+  MEDICINE_AMOUNT_MAX,
+  MEDICINE_NAME_MAX,
+  MEDICINE_UNIT_LABEL,
+  MEDICINE_UNIT_OBJECT,
+  medicineLabel,
+  type MedicineUnit,
   type DiaperColor,
   type DiaperTexture,
   type DiaperType,
@@ -450,6 +457,91 @@ export async function recordDiaper(
     type,
     color: keepDetail ? color : null,
     texture: keepDetail ? texture : null,
+    recordId: saved.record_id,
+    at: new Date(saved.started_at),
+    savedAt: Date.now(),
+    timeChip: chip,
+  });
+  return goHome(childId);
+}
+
+// ── 투약 (S23) ─────────────────────────────
+// 약 버튼(지난번 양 그대로) · [고치기] · [새 약]이 모두 여기로 온다. 건강 정보에 동의한 사람만(Q14).
+// 약 추천 · 용량 안내 · 다음 투약 가능 시간은 없다. 남긴 사실만 알린다
+export type MedicineFormState = { status: "idle" } | { status: "error"; message: string };
+const MEDICINE_VIA = ["button", "edit", "new"] as const;
+
+export async function recordMedicine(
+  _prev: MedicineFormState,
+  formData: FormData,
+): Promise<MedicineFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+  if (!member.health_consent) {
+    return { status: "error", message: "건강 정보에 동의한 사람만 투약을 남길 수 있어요." };
+  }
+
+  const childId = String(formData.get("child_id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const amountText = String(formData.get("amount") ?? "").trim();
+  const unit = String(formData.get("unit") ?? "") as MedicineUnit;
+  const memo = String(formData.get("memo") ?? "").trim();
+  const viaRaw = String(formData.get("via") ?? "new");
+  const via = (MEDICINE_VIA as readonly string[]).includes(viaRaw) ? viaRaw : "new";
+  const chip = String(formData.get("time_chip") ?? "now") as TimeChip;
+  const at = String(formData.get("at") ?? "");
+
+  if (!childId) return { status: "error", message: SAVE_FAILED };
+  if (!name) return { status: "error", message: "약 이름을 적어 주세요." };
+  if (name.length > MEDICINE_NAME_MAX) {
+    return { status: "error", message: `약 이름은 ${MEDICINE_NAME_MAX}자까지 적을 수 있어요.` };
+  }
+  const amount = Number(amountText);
+  if (
+    !amountText ||
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    amount > MEDICINE_AMOUNT_MAX ||
+    // 2.55 * 100 = 254.999… 같은 소수 오차는 봐준다
+    Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6
+  ) {
+    return {
+      status: "error",
+      message: `양은 0보다 크고 ${MEDICINE_AMOUNT_MAX} 이하로, 소수 둘째 자리까지 적어 주세요.`,
+    };
+  }
+  if (!(unit in MEDICINE_UNIT_LABEL)) return { status: "error", message: "단위를 골라 주세요." };
+  if (memo.length > FEED_MEMO_MAX) {
+    return { status: "error", message: `메모는 ${FEED_MEMO_MAX}자까지 적을 수 있어요.` };
+  }
+  const time = readTime(chip, at);
+  if (!time.ok) return { status: "error", message: time.message };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("record_medicine", {
+    p_child_id: childId,
+    p_name: name,
+    p_amount: amount,
+    p_unit: unit,
+    p_started_at: time.date?.toISOString() ?? null,
+    p_memo: memo || null,
+  });
+  if (error?.code === "22008") return { status: "error", message: FUTURE };
+  const saved = Array.isArray(data) ? data[0] : null;
+  if (error || !saved) return { status: "error", message: SAVE_FAILED };
+
+  await afterMedicineSaved({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId,
+    name,
+    amount,
+    unit,
+    label: medicineLabel({ name, amount, unit }),
+    objectParticle: MEDICINE_UNIT_OBJECT[unit],
+    via,
     recordId: saved.record_id,
     at: new Date(saved.started_at),
     savedAt: Date.now(),

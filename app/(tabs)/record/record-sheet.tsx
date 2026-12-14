@@ -19,6 +19,8 @@ import {
   Droplets,
   Milk,
   PenLine,
+  Pill,
+  Plus,
   Soup,
 } from "lucide-react";
 import { Sheet } from "@/components/sheet";
@@ -33,10 +35,12 @@ import {
   endSleep,
   recordDiaper,
   recordFeed,
+  recordMedicine,
   startSleep,
   switchSide,
   type DiaperFormState,
   type FeedFormState,
+  type MedicineFormState,
   type TimerActionState,
 } from "./actions";
 import {
@@ -47,6 +51,12 @@ import {
   type DiaperColor,
   type DiaperTexture,
   type DiaperType,
+  MEDICINE_AMOUNT_MAX,
+  MEDICINE_NAME_MAX,
+  MEDICINE_UNIT_LABEL,
+  medicineAmountText,
+  medicineLabel,
+  type MedicineUnit,
   SHEET_KIND_LABEL,
   type SheetKind,
   DURATION_STEPS,
@@ -108,6 +118,9 @@ export type SheetSleep = {
   by: string | null;
 };
 
+// 이 집에서 쓴 약 (S23): 약 이름마다 가장 최근의 양 · 단위. 누르면 그대로 저장된다
+export type SheetMedicine = { name: string; amount: number; unit: MedicineUnit };
+
 // 기록하기 시트 (S41a, 11 4-1): ✕ · "기록하기" · 아이 이름 / 종류 칩 / 종류별 칸 / 시각 / [저장].
 // 가운데 + · 홈 수유 버튼 · 홈 먹이기 칸이 연다. 종류 칩은 만든 종류만 보인다(지금은 수유 = S15 이유식·밥·간식)
 export function RecordSheet({
@@ -116,6 +129,7 @@ export function RecordSheet({
   foods,
   timers,
   sleeps,
+  medicines,
   editing,
   editMissing,
   serverNow,
@@ -126,6 +140,7 @@ export function RecordSheet({
   healthConsent: boolean;
   initialKind: SheetKind;
   sleeps: Record<string, SheetSleep>;
+  medicines: SheetMedicine[];
   editing: SheetEdit | null;
   editMissing: boolean;
   kids: SheetKid[];
@@ -202,9 +217,10 @@ export function RecordSheet({
         <Loading />
       ) : (
         <>
-          {/* 종류 칩: 수유(S41a) · 잠(S22) · 기저귀(S20, 건강 정보 동의한 사람만). 약 · 체온 · 활동 · 성장 · 노트는 각 슬라이스에서 */}
-          <div role="group" aria-label="기록 종류" className="-mx-5 flex gap-2 overflow-x-auto px-5">
-            {(["feed", "sleep", ...(healthConsent ? (["diaper"] as const) : [])] as SheetKind[]).map((k) => (
+          {/* 종류 칩: 수유(S41a) · 잠(S22) · 기저귀(S20) · 약(S23). 기저귀 · 약은 건강 정보 동의한 사람만. 체온 · 활동 · 성장 · 노트는 각 슬라이스에서 */}
+          {/* shrink-0: 시트 내용이 길어도 칩 줄이 눌려 사라지지 않게 (S23) */}
+          <div role="group" aria-label="기록 종류" className="-mx-5 flex shrink-0 gap-2 overflow-x-auto px-5">
+            {(["feed", "sleep", ...(healthConsent ? (["diaper", "medicine"] as const) : [])] as SheetKind[]).map((k) => (
               <button
                 key={k}
                 type="button"
@@ -226,6 +242,8 @@ export function RecordSheet({
             />
           ) : sheetKind === "diaper" && healthConsent ? (
             <DiaperSheetBody key={child.id} child={child} />
+          ) : sheetKind === "medicine" && healthConsent ? (
+            <MedicineSheetBody key={child.id} child={child} medicines={medicines} />
           ) : (
             // 아이를 바꾸면 그 아이의 "마지막으로 고른 칸"으로 다시 시작한다
             <FeedSheetBody
@@ -811,6 +829,175 @@ function DiaperSheetBody({ child }: { child: SheetKid }) {
         </button>
       </div>
     </form>
+  );
+}
+
+// ── 투약 (S23, Q22) ─────────────────────────────
+// 약 버튼을 누르면 바로 저장(① 기록 ② 약 ③ [해열제 4ml] = 3번). 양을 바꿀 때만 [고치기].
+// 약 추천 · 용량 안내 · 다음 투약 가능 시간은 없다
+type MedicineDraft = { via: "new" | "edit"; name: string; amount: string; unit: MedicineUnit };
+const NEW_MEDICINE: MedicineDraft = { via: "new", name: "", amount: "", unit: "ml" };
+
+function MedicineSheetBody({ child, medicines }: { child: SheetKid; medicines: SheetMedicine[] }) {
+  const [state, action, pending] = useActionState<MedicineFormState, FormData>(recordMedicine, {
+    status: "idle",
+  });
+  const time = useTimePicker();
+  // 쓴 약이 없으면 처음부터 [새 약] 칸을 연다
+  const [draft, setDraft] = useState<MedicineDraft | null>(medicines.length === 0 ? NEW_MEDICINE : null);
+  const [pressed, setPressed] = useState<string | null>(null);
+  const blocked = pending || time.future;
+
+  const timeFields = (fd: FormData) => {
+    fd.set("child_id", child.id);
+    fd.set("time_chip", time.chip);
+    fd.set("at", time.chip === "wheel" ? time.atLocal : "");
+  };
+
+  // 약 버튼: 지난번 양 · 단위 그대로 바로 저장
+  const saveButton = (m: SheetMedicine) => {
+    const fd = new FormData();
+    timeFields(fd);
+    fd.set("name", m.name);
+    fd.set("amount", String(m.amount));
+    fd.set("unit", m.unit);
+    fd.set("via", "button");
+    setPressed(m.name);
+    startTransition(() => action(fd));
+  };
+
+  const amountNumber = Number(draft?.amount ?? "");
+  const draftReady =
+    draft !== null &&
+    draft.name.trim().length > 0 &&
+    draft.amount.trim().length > 0 &&
+    Number.isFinite(amountNumber) &&
+    amountNumber > 0;
+
+  return (
+    <div className="flex flex-col gap-5">
+      {medicines.length > 0 && (
+        <section aria-label={`${callingName(child.nickname)} 투약`} className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-2">
+            {medicines.map((m) => (
+              <li key={m.name} className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={blocked}
+                  onClick={() => saveButton(m)}
+                  className="flex min-h-18 min-w-0 flex-1 items-center gap-2 rounded-field border border-line bg-card px-4 py-3 text-left transition-colors active:bg-soft disabled:text-faint"
+                >
+                  <Pill aria-hidden size={20} className="shrink-0 text-coral" />
+                  <span className="truncate text-lg font-semibold">
+                    {pending && pressed === m.name ? "저장 중…" : medicineLabel(m)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    setDraft({
+                      via: "edit",
+                      name: m.name,
+                      amount: medicineAmountText(m.amount),
+                      unit: m.unit,
+                    })
+                  }
+                  className={`${buttonClass.small} shrink-0`}
+                >
+                  고치기
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-muted break-keep">약 버튼을 누르면 아래 시각으로 바로 저장돼요.</p>
+          {!draft && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setDraft(NEW_MEDICINE)}
+              className={`${buttonClass.secondary} gap-1.5`}
+            >
+              <Plus aria-hidden size={18} />새 약
+            </button>
+          )}
+          {!draft && state.status === "error" && <ErrorText>{state.message}</ErrorText>}
+        </section>
+      )}
+
+      {draft && (
+        <form
+          onSubmit={(e) => submitKeepingFields(e, action)}
+          className="flex flex-col gap-4 rounded-field border border-line bg-card p-4"
+        >
+          <input type="hidden" name="child_id" value={child.id} />
+          <input type="hidden" name="unit" value={draft.unit} />
+          <input type="hidden" name="via" value={draft.via} />
+          <input type="hidden" name="time_chip" value={time.chip} />
+          <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
+
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-lg font-semibold">{draft.via === "edit" ? "양 고치기" : "새 약"}</p>
+            {medicines.length > 0 && (
+              <button type="button" onClick={() => setDraft(null)} className={buttonClass.small}>
+                닫기
+              </button>
+            )}
+          </div>
+
+          <Field label="약 이름">
+            <input
+              name="name"
+              value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              maxLength={MEDICINE_NAME_MAX}
+              placeholder="예: 해열제"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="양">
+            <input
+              name="amount"
+              value={draft.amount}
+              onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
+              type="number"
+              inputMode="decimal"
+              min={0.01}
+              max={MEDICINE_AMOUNT_MAX}
+              step={0.01}
+              placeholder="예: 4"
+              className={inputClass}
+            />
+          </Field>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-base font-medium">단위</legend>
+            <div className="grid grid-cols-5 gap-2">
+              {(Object.keys(MEDICINE_UNIT_LABEL) as MedicineUnit[]).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  aria-pressed={draft.unit === u}
+                  onClick={() => setDraft({ ...draft, unit: u })}
+                  className={chipClass(draft.unit === u)}
+                >
+                  {MEDICINE_UNIT_LABEL[u]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <Field label="메모 (선택)">
+            <textarea name="memo" rows={2} maxLength={FEED_MEMO_MAX} className={`${inputClass} py-3`} />
+          </Field>
+
+          {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
+          <button type="submit" disabled={blocked || !draftReady} className={buttonClass.primary}>
+            {pending ? "저장 중…" : "저장"}
+          </button>
+        </form>
+      )}
+
+      <TimeSection time={time} label="먹인 시각" />
+    </div>
   );
 }
 
