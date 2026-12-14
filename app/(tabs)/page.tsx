@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ChevronRight, CookingPot, Plus, Refrigerator } from "lucide-react";
+import { ChevronRight, ClipboardList, CookingPot, Plus, Refrigerator } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { allergyText } from "@/lib/allergens";
@@ -151,8 +151,23 @@ async function HomeContent() {
           ]),
         )}
       />
+      <FeedbackBanner />
       {opened}
     </>
+  );
+}
+
+// 배너 ⑦ (08 6장, S29): 하루 피드백 "오늘 하루 정리 보기". 초대 배너(S4)는 아직 홈에 없어 늘 보인다 [가정]
+function FeedbackBanner() {
+  return (
+    <Link
+      href="/feedback"
+      className="flex min-h-14 items-center gap-3 rounded-card bg-coral-soft px-5 py-3 font-semibold active:bg-line"
+    >
+      <ClipboardList aria-hidden size={22} className="shrink-0 text-coral-dark" />
+      <span className="flex-1">오늘 하루 정리 보기</span>
+      <ChevronRight aria-hidden size={18} className="text-muted" />
+    </Link>
   );
 }
 
