@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# 비밀 키(Supabase·Anthropic API 키) 파일. 절대 GitHub에 올리지 않는다
+.env.local
 
 # vercel
 .vercel
