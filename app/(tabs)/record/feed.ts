@@ -77,14 +77,18 @@ export const ACTIVITY_TYPE_LABEL: Record<ActivityType, string> = {
 };
 export const ACTIVITY_MINUTES_MAX = 720;
 export const NOTE_MAX = 500;
+// 체온 범위 (S30d). DB 함수 record_temperature와 같게 [가정: 체온계로 잴 수 있는 값을 넉넉히]
+export const TEMP_MIN = 34;
+export const TEMP_MAX = 43;
 
 // 기록 시트 종류 칩 (S41a 수유 · S22 잠 · S20 기저귀 · S23 약 · S25 활동 · 노트). 다른 종류는 각 슬라이스에서 더한다
-export type SheetKind = "feed" | "sleep" | "diaper" | "medicine" | "activity" | "note";
+export type SheetKind = "feed" | "sleep" | "diaper" | "medicine" | "temperature" | "activity" | "note";
 export const SHEET_KIND_LABEL: Record<SheetKind, string> = {
   feed: "수유",
   sleep: "잠",
   diaper: "기저귀",
   medicine: "약",
+  temperature: "체온",
   activity: "활동",
   note: "노트",
 };

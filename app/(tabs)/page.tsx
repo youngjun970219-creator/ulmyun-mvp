@@ -19,6 +19,9 @@ import { HomeOpened } from "./home-opened";
 import { childPhotoUrl } from "@/lib/child-photo";
 import { madeOnText } from "@/lib/prepared-foods";
 import { FedButton } from "./fed-button";
+import { getHomeSignals } from "@/lib/home-signals";
+import type { CareSignal } from "@/lib/care-signals";
+import { CareSignalCard } from "@/components/care-signal-card";
 
 // 홈 "오늘" (S40, docs/11 3장): 아이 바꾸기(사진 · 별명 ▾, 12/13 날짜 위로) → 머리(날짜 · "오늘") → 아이 카드(사진 · 별명 · D+ · 개월 · 상태 배지 · 상태 4칸 · 기록 버튼)
 // 준비된 이유식 카드는 S43, 상태 칸을 채우는 기록은 S14부터
@@ -124,6 +127,8 @@ async function HomeContent() {
     member.household_id,
     children.map((c) => c.id),
   );
+  // 진료 신호 (S30d): 지난 24시간 기록으로 계산. 아이 카드 위에 보인다
+  const signals = await getHomeSignals(member.household_id, children, serverNow);
 
   return (
     <>
@@ -147,6 +152,7 @@ async function HomeContent() {
               serverNow={serverNow}
               foods={foodRows}
               healthConsent={member.health_consent}
+              signals={signals[c.id] ?? []}
             />,
           ]),
         )}
@@ -190,8 +196,10 @@ function ChildPanel({
   serverNow,
   foods,
   healthConsent,
+  signals,
 }: {
   healthConsent: boolean;
+  signals: CareSignal[];
   child: HomeChild;
   today: string;
   status: Parameters<typeof ChildCard>[0]["status"];
@@ -203,6 +211,7 @@ function ChildPanel({
 
   return (
     <>
+    <CareSignalCard signals={signals} />
     <ChildCard
       childId={child.id}
       nickname={child.nickname}

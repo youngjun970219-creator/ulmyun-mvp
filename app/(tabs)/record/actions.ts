@@ -16,6 +16,7 @@ import {
   afterSideSwitched,
   afterSleepEnded,
   afterSleepStarted,
+  afterTemperatureSaved,
   afterTimerEnded,
   afterTimerStarted,
 } from "@/lib/feed-after-save";
@@ -28,6 +29,8 @@ import {
   FEED_MEMO_MAX,
   FEED_MENU_MAX,
   FUTURE_MESSAGE,
+  TEMP_MAX,
+  TEMP_MIN,
   TIME_CHIPS,
   TIMER_RUNNING_MESSAGE,
   FORMULA_ML_MAX,
@@ -427,6 +430,8 @@ export async function recordDiaper(
   const memo = String(formData.get("memo") ?? "").trim();
   const chip = String(formData.get("time_chip") ?? "now") as TimeChip;
   const at = String(formData.get("at") ?? "");
+  // 피·점액이 보여요 (S30d): 대변 · 둘 다일 때만
+  const blood = formData.get("blood") === "1";
 
   if (!childId || !(type in DIAPER_TYPE_LABEL)) {
     return { status: "error", message: "소변·대변·둘 다 중에서 골라 주세요." };
@@ -450,6 +455,7 @@ export async function recordDiaper(
     p_texture: keepDetail ? texture : null,
     p_started_at: time.date?.toISOString() ?? null,
     p_memo: memo || null,
+    p_blood: keepDetail && blood,
   });
   if (error?.code === "22008") return { status: "error", message: FUTURE };
   const saved = Array.isArray(data) ? data[0] : null;
@@ -463,6 +469,7 @@ export async function recordDiaper(
     type,
     color: keepDetail ? color : null,
     texture: keepDetail ? texture : null,
+    blood: keepDetail && blood,
     recordId: saved.record_id,
     at: new Date(saved.started_at),
     savedAt: Date.now(),
@@ -657,6 +664,62 @@ export async function recordNote(
     displayName: member.display_name,
     childId,
     length: text.length,
+    recordId: saved.record_id,
+    at: new Date(saved.started_at),
+    savedAt: Date.now(),
+    timeChip: chip,
+  });
+  return goHome(childId);
+}
+
+// ── 체온 (S30d, Q51): °C 소수 한 자리 · 시각 · 메모. 잰 곳은 받지 않는다. 건강 정보에 동의한 사람만 ─────
+// 범위는 feed.ts TEMP_MIN · TEMP_MAX. 판정 글은 쓰지 않는다
+
+export async function recordTemperature(
+  _prev: SimpleFormState,
+  formData: FormData,
+): Promise<SimpleFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+  if (!member.health_consent) {
+    return { status: "error", message: "건강 정보에 동의한 사람만 체온을 남길 수 있어요." };
+  }
+
+  const childId = String(formData.get("child_id") ?? "");
+  const raw = String(formData.get("celsius") ?? "").trim().replace(",", ".");
+  const memo = String(formData.get("memo") ?? "").trim();
+  const chip = String(formData.get("time_chip") ?? "now") as TimeChip;
+  const at = String(formData.get("at") ?? "");
+
+  if (!childId) return { status: "error", message: SAVE_FAILED };
+  const celsius = Math.round(Number(raw) * 10) / 10;
+  if (!raw || !Number.isFinite(celsius) || celsius < TEMP_MIN || celsius > TEMP_MAX) {
+    return { status: "error", message: `체온은 ${TEMP_MIN}~${TEMP_MAX}℃ 사이로 적어 주세요.` };
+  }
+  if (memo.length > FEED_MEMO_MAX) {
+    return { status: "error", message: `메모는 ${FEED_MEMO_MAX}자까지 적을 수 있어요.` };
+  }
+  const time = readTime(chip, at);
+  if (!time.ok) return { status: "error", message: time.message };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("record_temperature", {
+    p_child_id: childId,
+    p_celsius: celsius,
+    p_started_at: time.date?.toISOString() ?? null,
+    p_memo: memo || null,
+  });
+  if (error?.code === "22008") return { status: "error", message: FUTURE };
+  const saved = Array.isArray(data) ? data[0] : null;
+  if (error || !saved) return { status: "error", message: SAVE_FAILED };
+
+  await afterTemperatureSaved({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId,
+    celsius,
     recordId: saved.record_id,
     at: new Date(saved.started_at),
     savedAt: Date.now(),

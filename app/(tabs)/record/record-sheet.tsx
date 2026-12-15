@@ -22,6 +22,7 @@ import {
   Pill,
   Plus,
   Soup,
+  Thermometer,
 } from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import { Card, ErrorText, Field, Loading, buttonClass, inputClass } from "@/components/ui";
@@ -38,6 +39,7 @@ import {
   recordActivity,
   recordMedicine,
   recordNote,
+  recordTemperature,
   startSleep,
   switchSide,
   type DiaperFormState,
@@ -50,6 +52,8 @@ import {
   ACTIVITY_MINUTES_MAX,
   ACTIVITY_TYPE_LABEL,
   NOTE_MAX,
+  TEMP_MAX,
+  TEMP_MIN,
   type ActivityType,
   DIAPER_COLOR_LABEL,
   DIAPER_TEXTURE_LABEL,
@@ -224,14 +228,14 @@ export function RecordSheet({
         <Loading />
       ) : (
         <>
-          {/* 종류 칩: 수유(S41a) · 잠(S22) · 기저귀(S20) · 약(S23) · 활동 · 노트(S25). 기저귀 · 약은 건강 정보 동의한 사람만. 체온 · 성장은 각 슬라이스에서 */}
+          {/* 종류 칩: 수유(S41a) · 잠(S22) · 기저귀(S20) · 약(S23) · 체온(S30d) · 활동 · 노트(S25). 기저귀 · 약 · 체온은 건강 정보 동의한 사람만. 성장은 S24 */}
           {/* shrink-0: 시트 내용이 길어도 칩 줄이 눌려 사라지지 않게 (S23) */}
           <div role="group" aria-label="기록 종류" className="-mx-5 flex shrink-0 gap-2 overflow-x-auto px-5">
             {(
               [
                 "feed",
                 "sleep",
-                ...(healthConsent ? (["diaper", "medicine"] as const) : []),
+                ...(healthConsent ? (["diaper", "medicine", "temperature"] as const) : []),
                 "activity",
                 "note",
               ] as SheetKind[]
@@ -259,6 +263,8 @@ export function RecordSheet({
             <DiaperSheetBody key={child.id} child={child} />
           ) : sheetKind === "medicine" && healthConsent ? (
             <MedicineSheetBody key={child.id} child={child} medicines={medicines} />
+          ) : sheetKind === "temperature" && healthConsent ? (
+            <TemperatureSheetBody key={child.id} child={child} />
           ) : sheetKind === "activity" ? (
             <ActivitySheetBody key={child.id} child={child} />
           ) : sheetKind === "note" ? (
@@ -766,6 +772,7 @@ function DiaperSheetBody({ child }: { child: SheetKid }) {
   const [type, setType] = useState<DiaperType | null>(null);
   const [color, setColor] = useState<DiaperColor | null>(null);
   const [texture, setTexture] = useState<DiaperTexture | null>(null);
+  const [blood, setBlood] = useState(false);
   const time = useTimePicker();
   const withDetail = type === "poo" || type === "both";
 
@@ -775,6 +782,7 @@ function DiaperSheetBody({ child }: { child: SheetKid }) {
       <input type="hidden" name="type" value={type ?? ""} />
       <input type="hidden" name="color" value={withDetail && color ? color : ""} />
       <input type="hidden" name="texture" value={withDetail && texture ? texture : ""} />
+      <input type="hidden" name="blood" value={withDetail && blood ? "1" : ""} />
       <input type="hidden" name="time_chip" value={time.chip} />
       <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
 
@@ -831,6 +839,15 @@ function DiaperSheetBody({ child }: { child: SheetKid }) {
               </div>
               <p className="text-sm text-muted break-keep">다시 누르면 고른 것이 풀려요.</p>
             </fieldset>
+            {/* S30d: 피 · 점액 (선택). 고르면 홈에 진료 안내 카드가 보인다. 판정 글은 쓰지 않는다 */}
+            <button
+              type="button"
+              aria-pressed={blood}
+              onClick={() => setBlood(!blood)}
+              className={chipClass(blood)}
+            >
+              피·점액이 보여요
+            </button>
           </div>
         )}
       </section>
@@ -905,6 +922,58 @@ function ActivitySheetBody({ child }: { child: SheetKid }) {
       <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
         {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
         <button type="submit" disabled={pending || !type || time.future} className={buttonClass.primary}>
+          {pending ? "저장 중…" : "저장"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── 체온 (S30d, Q51): °C 숫자 → 시각 → [저장]. 잰 곳은 받지 않는다. 판정 글(열 · 정상)은 쓰지 않는다 ─────
+// 탭: 가운데 + → [체온] → 숫자 입력 → [저장]
+function TemperatureSheetBody({ child }: { child: SheetKid }) {
+  const [state, action, pending] = useActionState<SimpleFormState, FormData>(recordTemperature, {
+    status: "idle",
+  });
+  const [celsius, setCelsius] = useState("");
+  const time = useTimePicker();
+  const value = Number(celsius.replace(",", "."));
+  const valid = celsius.trim() !== "" && Number.isFinite(value) && value >= TEMP_MIN && value <= TEMP_MAX;
+
+  return (
+    <form onSubmit={(e) => submitKeepingFields(e, action)} className="flex flex-col gap-5">
+      <input type="hidden" name="child_id" value={child.id} />
+      <input type="hidden" name="time_chip" value={time.chip} />
+      <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
+
+      <Field label={`${callingName(child.nickname)} 체온`} hint="소수 한 자리까지 적어요.">
+        <span className="flex items-center gap-2">
+          <Thermometer aria-hidden size={22} className="shrink-0 text-coral" />
+          <input
+            name="celsius"
+            type="number"
+            inputMode="decimal"
+            min={TEMP_MIN}
+            max={TEMP_MAX}
+            step={0.1}
+            placeholder="예: 37.5"
+            value={celsius}
+            onChange={(e) => setCelsius(e.target.value)}
+            className={inputClass}
+          />
+          <span className="shrink-0 text-lg">℃</span>
+        </span>
+      </Field>
+
+      <TimeSection time={time} />
+
+      <Field label="메모 (선택)">
+        <textarea name="memo" rows={2} maxLength={FEED_MEMO_MAX} className={`${inputClass} py-3`} />
+      </Field>
+
+      <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
+        {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
+        <button type="submit" disabled={pending || !valid || time.future} className={buttonClass.primary}>
           {pending ? "저장 중…" : "저장"}
         </button>
       </div>
