@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    { "path": "/api/cron/letters?step=submit", "schedule": "10 15 * * *" },
+    { "path": "/api/cron/letters?step=collect&round=1", "schedule": "10 16 * * *" },
+    { "path": "/api/cron/letters?step=collect&round=2", "schedule": "10 18 * * *" }
+  ]
+}

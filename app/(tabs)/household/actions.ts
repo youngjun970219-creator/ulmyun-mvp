@@ -27,3 +27,17 @@ export async function rotateInvite(): Promise<RotateState> {
   revalidatePath("/household");
   return { status: "done" };
 }
+
+// AI 하루 편지 켜기 · 끄기 (S30, Q14 · Q49). 집 단위 한 칸, 같은 집 구성원 누구나 (12/14 사용자 결정)
+export async function setLetterEnabled(on: boolean): Promise<{ ok: boolean }> {
+  const { user, member } = await getCurrentMember();
+  if (!user || !member) return { ok: false };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_letter_enabled", { p_on: on === true });
+  if (error) return { ok: false };
+
+  revalidatePath("/household");
+  revalidatePath("/feedback");
+  return { ok: true };
+}

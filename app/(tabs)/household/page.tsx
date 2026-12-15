@@ -13,6 +13,7 @@ import { ChildAvatar } from "@/app/children/child-avatar";
 import { LogoutButton } from "@/app/logout-button";
 import { SavedToast } from "@/app/saved-toast";
 import { InviteLink } from "./invite-link";
+import { LetterSetting } from "./letter-setting";
 
 // 설정 (S38, Q30, docs/08 7-1): 아이 → 우리 집 구성원·초대 링크(S4) → 앱 설정 → 로그아웃
 // 주소는 /household 그대로 [제안]. 하단 탭 이름은 "설정"(S39)
@@ -47,7 +48,7 @@ async function SettingsContent() {
     await Promise.all([
       supabase
         .from("households")
-        .select("invite_token")
+        .select("invite_token, letter_enabled")
         .eq("id", member.household_id)
         .single(),
       supabase
@@ -156,6 +157,7 @@ async function SettingsContent() {
           <SettingRow href="/privacy" icon={<FileText aria-hidden size={22} className="text-coral" />}>
             개인정보처리방침
           </SettingRow>
+          <LetterSetting initial={household?.letter_enabled === true} />
         </ul>
       </Card>
     </>

@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 // 로그인 없이 열 수 있는 주소 (slices.md S1 권한)
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/join", "/privacy"];
+// /api/cron: Vercel Cron이 부른다. 로그인 대신 CRON_SECRET으로 막는다 (S30)
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/join", "/privacy", "/api/cron"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some(
