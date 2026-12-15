@@ -9,9 +9,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const tokens = JSON.parse(readFileSync(join(here, "tokens.json"), "utf8"));
 
 // tokens.json 묶음 이름 → CSS 변수 앞머리 (Tailwind v4 이름 규칙)
+// type → 글자 크기(--text-*, lineHeight가 있으면 --text-*--line-height도), space → 간격·누르는 크기(--spacing-*)
 const GROUPS = [
   ["color", "--color-"],
   ["font", "--font-"],
+  ["type", "--text-"],
+  ["space", "--spacing-"],
   ["radius", "--radius-"],
   ["shadow", "--shadow-"],
 ];
@@ -25,18 +28,20 @@ for (const key of Object.keys(tokens)) {
 
 const blocks = GROUPS.filter(([group]) => tokens[group]).map(([group, prefix]) =>
   Object.entries(tokens[group])
-    .map(([name, { value, note }]) => {
+    .map(([name, { value, lineHeight, note }]) => {
       if (typeof value !== "string" || value.trim() === "") {
         throw new Error(`값이 비었어요: ${group}.${name}`);
       }
-      return `  ${prefix}${name}: ${value};${note ? ` /* ${note} */` : ""}`;
+      const line = `  ${prefix}${name}: ${value};${note ? ` /* ${note} */` : ""}`;
+      return lineHeight ? `${line}\n  ${prefix}${name}--line-height: ${lineHeight};` : line;
     })
     .join("\n"),
 );
 
 const css = `/* 이 파일은 design-tokens/build.mjs가 만든다. 직접 고치지 말고
-   design-tokens/tokens.json을 고친 뒤 \`node design-tokens/build.mjs\`를 실행한다. */
-@theme {
+   design-tokens/tokens.json을 고친 뒤 \`node design-tokens/build.mjs\`를 실행한다.
+   static: 화면이 아직 안 쓰는 이름도 CSS 변수로 늘 만든다(앱·위젯이 같은 값을 읽게) */
+@theme static {
 ${blocks.join("\n\n")}
 }
 `;

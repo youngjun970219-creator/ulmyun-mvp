@@ -6,8 +6,11 @@
    화면은 bg-cream / text-ink / bg-coral 같은 이름으로 쓴다. */
 @import "./tokens.css";
 
-/* 토큰 원본 폴더의 낱말(shadow 등)을 클래스 이름으로 읽지 않게 한다 */
+/* 토큰 원본·문서 폴더의 낱말(shadow, text-white 등)을 클래스 이름으로 읽지 않게 한다 */
 @source not "../design-tokens";
+@source not "../docs";
+@source not "../reports";
+@source not "../research_notes";
 
 html {
   color-scheme: light;

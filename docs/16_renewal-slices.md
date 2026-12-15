@@ -80,6 +80,8 @@
 ### DS3. 뜻 토큰 (글자·간격·누르기 크기)
 - **할 일:** [15](15_design-system-plan.md) 1-2 표의 이름을 `@theme`에 더한다. 화면은 아직 바꾸지 않는다(이름만 생김)
 - **완료 조건:** `text-caption` 등이 빌드에 생긴다. 화면 캡처가 같다
+- **상태:** [기반] 완료 (12/15) 이름 22개: 글자 7(`title` `heading` `section` `body` `body-large` `caption` `micro`, 줄 높이 포함) · 간격 3(`screen-x` `stack` `tab-bar-reserve`) · 누르는 크기 3(`hit-min` `hit-button` `hit-tab`) · 둥글기 2(`sheet` `pill`). 값은 지금 화면이 쓰는 값 그대로. **확인함:** `next build` 통과 · 화면에 CSS 변수(`--text-caption` 등)가 생긴다(`@theme static`이라 아직 안 쓰는 이름도 늘 만든다. `text-caption` 같은 클래스는 화면이 쓰는 순간 생긴다) · `/` `/record` `/household` `/feedback` 캡처 같음 · 가운데 + 계산값 같음. **더한 것:** `globals.css`에서 `docs` `reports` `research_notes`를 클래스 찾기에서 뺐다. 문서 속 낱말 때문에 생기던 안 쓰는 규칙 6개(`.text-white` `.shadow` 옛 `bg-[#fdeaea]` 등)가 빠졌고, 화면 파일에서 쓰는 곳 0개를 확인했다. 글자 굵기는 쓰는 곳마다 달라 토큰에 넣지 않았다 [가정]
+- 점검: ①⚠️(기반) ②⚠️(기반, DB·권한 없음) ③✅ ④✅ ⑤✅ ⑥✅
 
 ### DS4. 반복 부품 6종
 - **할 일:** [14](14_frontend-architecture.md) 6장의 복사된 모양을 부품으로 바꾼다
