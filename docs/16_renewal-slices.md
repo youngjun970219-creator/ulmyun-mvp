@@ -66,6 +66,8 @@
 - **파일:** app/globals.css, (새) design-tokens/*, (새) app/tokens.css
 - **완료 조건:** 바꾸기 전·뒤 `/`, `/record`, `/household`, `/feedback` 390px 캡처가 같다. `npm run build` 통과
 - **이어지는 S:** S37
+- **상태:** [기반] 완료 (12/15) 사용자 행동이 없는 토큰 자리 만들기라 [기반]. **확인함:** `next build` 통과 · 만들어진 CSS가 바꾸기 전과 **바이트까지 같다**(같은 파일 이름 `3jdw34h_mo0dn.css`) · `/` `/record` `/household` `/feedback?date=2026-12-14` 캡처 전·뒤 같음. **고친 것:** Tailwind가 `design-tokens/`의 낱말 `shadow`를 클래스로 읽어 `.shadow` 규칙이 하나 생겨서 `globals.css`에 `@source not "../design-tokens"`를 더했다
+- 점검: ①⚠️(기반) ②⚠️(기반, DB·권한 없음) ③✅ ④✅ ⑤✅ ⑥✅
 
 ### DS2. 하드코딩 값 4곳
 - **할 일:** `bg-[#fdeaea]` → `bg-danger-subtle`, 가운데 + 그림자 → `shadow-fab`, `#faf6f1` 3곳 → 토큰 값, `text-white` 8곳 → `text-on-action`
