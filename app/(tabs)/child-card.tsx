@@ -29,9 +29,8 @@ const FEED_LABEL: Record<string, string> = {
 };
 const DIAPER_LABEL = { pee: "소변", poo: "대변", both: "소변·대변" } as const;
 
-// 기록 버튼: 수유 · 잠(S22) · 기저귀(S20)는 이 아이로 기록하기 시트를 그 칸으로 연다.
-// 성장은 S24 전까지 /growth "곧 열려요" (12/11 사용자 결정, Q36과 같게).
-// 기저귀는 건강 정보에 동의한 사람에게만 보인다(Q14)
+// 기록 버튼: 수유 · 잠(S22) · 기저귀(S20) · 성장(S24)은 이 아이로 기록하기 시트를 그 칸으로 연다.
+// 기저귀 · 성장은 건강 정보에 동의한 사람에게만 보인다(Q14)
 const RECORD_BUTTONS: {
   label: string;
   href: (childId: string) => string;
@@ -41,7 +40,7 @@ const RECORD_BUTTONS: {
   { label: "수유", href: (id) => `/record?child=${id}`, icon: Milk },
   { label: "잠", href: (id) => `/record?child=${id}&kind=sleep`, icon: Moon },
   { label: "기저귀", href: (id) => `/record?child=${id}&kind=diaper`, icon: Droplets, health: true },
-  { label: "성장", href: () => "/growth", icon: Ruler },
+  { label: "성장", href: (id) => `/record?child=${id}&kind=growth`, icon: Ruler, health: true },
 ];
 
 export function ChildCard({

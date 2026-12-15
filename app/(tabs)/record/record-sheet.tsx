@@ -21,6 +21,7 @@ import {
   PenLine,
   Pill,
   Plus,
+  Ruler,
   Soup,
   Thermometer,
 } from "lucide-react";
@@ -37,6 +38,7 @@ import {
   recordDiaper,
   recordFeed,
   recordActivity,
+  recordGrowth,
   recordMedicine,
   recordNote,
   recordTemperature,
@@ -52,6 +54,9 @@ import {
   ACTIVITY_MINUTES_MAX,
   ACTIVITY_TYPE_LABEL,
   NOTE_MAX,
+  GROWTH_FIELDS,
+  GROWTH_RANGE,
+  type GrowthField,
   TEMP_MAX,
   TEMP_MIN,
   type ActivityType,
@@ -228,14 +233,14 @@ export function RecordSheet({
         <Loading />
       ) : (
         <>
-          {/* 종류 칩: 수유(S41a) · 잠(S22) · 기저귀(S20) · 약(S23) · 체온(S30d) · 활동 · 노트(S25). 기저귀 · 약 · 체온은 건강 정보 동의한 사람만. 성장은 S24 */}
+          {/* 종류 칩: 수유(S41a) · 잠(S22) · 기저귀(S20) · 약(S23) · 체온(S30d) · 성장(S24) · 활동 · 노트(S25). 기저귀 · 약 · 체온 · 성장은 건강 정보 동의한 사람만 */}
           {/* shrink-0: 시트 내용이 길어도 칩 줄이 눌려 사라지지 않게 (S23) */}
           <div role="group" aria-label="기록 종류" className="-mx-5 flex shrink-0 gap-2 overflow-x-auto px-5">
             {(
               [
                 "feed",
                 "sleep",
-                ...(healthConsent ? (["diaper", "medicine", "temperature"] as const) : []),
+                ...(healthConsent ? (["diaper", "medicine", "temperature", "growth"] as const) : []),
                 "activity",
                 "note",
               ] as SheetKind[]
@@ -265,6 +270,8 @@ export function RecordSheet({
             <MedicineSheetBody key={child.id} child={child} medicines={medicines} />
           ) : sheetKind === "temperature" && healthConsent ? (
             <TemperatureSheetBody key={child.id} child={child} />
+          ) : sheetKind === "growth" && healthConsent ? (
+            <GrowthSheetBody key={child.id} child={child} />
           ) : sheetKind === "activity" ? (
             <ActivitySheetBody key={child.id} child={child} />
           ) : sheetKind === "note" ? (
@@ -964,6 +971,76 @@ function TemperatureSheetBody({ child }: { child: SheetKid }) {
           <span className="shrink-0 text-lg">℃</span>
         </span>
       </Field>
+
+      <TimeSection time={time} />
+
+      <Field label="메모 (선택)">
+        <textarea name="memo" rows={2} maxLength={FEED_MEMO_MAX} className={`${inputClass} py-3`} />
+      </Field>
+
+      <div className="sticky bottom-0 -mx-5 -mb-6 flex flex-col gap-2 bg-cream px-5 pt-3 pb-6">
+        {state.status === "error" && <ErrorText>{state.message}</ErrorText>}
+        <button type="submit" disabled={pending || !valid || time.future} className={buttonClass.primary}>
+          {pending ? "저장 중…" : "저장"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── 성장 (S24): 키 · 몸무게 · 머리둘레 중 잰 것만 → 시각 → [저장]. 판정 글(정상 · 작아요)은 쓰지 않는다 ─────
+// 탭: 홈 [성장] → 숫자 하나 입력 → [저장]
+function GrowthSheetBody({ child }: { child: SheetKid }) {
+  const [state, action, pending] = useActionState<SimpleFormState, FormData>(recordGrowth, {
+    status: "idle",
+  });
+  const [values, setValues] = useState<Record<GrowthField, string>>({
+    height_cm: "",
+    weight_kg: "",
+    head_cm: "",
+  });
+  const time = useTimePicker();
+  const filled = GROWTH_FIELDS.filter((f) => values[f].trim() !== "");
+  const valid =
+    filled.length > 0 &&
+    filled.every((f) => {
+      const n = Number(values[f].replace(",", "."));
+      return Number.isFinite(n) && n >= GROWTH_RANGE[f].min && n <= GROWTH_RANGE[f].max;
+    });
+
+  return (
+    <form onSubmit={(e) => submitKeepingFields(e, action)} className="flex flex-col gap-5">
+      <input type="hidden" name="child_id" value={child.id} />
+      <input type="hidden" name="time_chip" value={time.chip} />
+      <input type="hidden" name="at" value={time.chip === "wheel" ? time.atLocal : ""} />
+
+      <p className="flex items-center gap-2 text-sm leading-relaxed text-muted break-keep">
+        <Ruler aria-hidden size={20} className="shrink-0 text-coral" />
+        잰 것만 적어요. 하나만 적어도 저장돼요.
+      </p>
+
+      {GROWTH_FIELDS.map((f) => {
+        const r = GROWTH_RANGE[f];
+        return (
+          <Field key={f} label={`${r.label} (선택)`}>
+            <span className="flex items-center gap-2">
+              <input
+                name={f}
+                type="number"
+                inputMode="decimal"
+                min={r.min}
+                max={r.max}
+                step={r.step}
+                aria-label={`${r.label} ${r.unit}`}
+                value={values[f]}
+                onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))}
+                className={inputClass}
+              />
+              <span className="w-8 shrink-0 text-lg">{r.unit}</span>
+            </span>
+          </Field>
+        );
+      })}
 
       <TimeSection time={time} />
 

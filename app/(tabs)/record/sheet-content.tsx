@@ -220,12 +220,16 @@ export async function RecordSheetContent({
       editMissing={Boolean(editId) && !editing}
       serverNow={readNow()}
       mode={mode}
-      // 건강 정보에 동의한 사람에게만 기저귀 · 약 칸이 보인다 (S20 · S23, Q14)
+      // 건강 정보에 동의한 사람에게만 기저귀 · 약 · 체온 · 성장 칸이 보인다 (S20 · S23 · S30d · S24, Q14)
       healthConsent={member.health_consent}
       initialKind={
         wantedKind === "sleep" || wantedKind === "activity" || wantedKind === "note"
           ? wantedKind
-          : (wantedKind === "diaper" || wantedKind === "medicine") && member.health_consent
+          : (wantedKind === "diaper" ||
+                wantedKind === "medicine" ||
+                wantedKind === "temperature" ||
+                wantedKind === "growth") &&
+              member.health_consent
             ? wantedKind
             : "feed"
       }

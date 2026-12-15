@@ -80,15 +80,32 @@ export const NOTE_MAX = 500;
 // 체온 범위 (S30d). DB 함수 record_temperature와 같게 [가정: 체온계로 잴 수 있는 값을 넉넉히]
 export const TEMP_MIN = 34;
 export const TEMP_MAX = 43;
+// 성장 범위 (S24). DB 함수 record_growth와 같게 [가정: 0~6세를 넉넉히]. 키 · 머리둘레는 소수 한 자리, 몸무게는 두 자리
+export const GROWTH_RANGE = {
+  height_cm: { min: 30, max: 130, step: 0.1, label: "키", unit: "cm" },
+  weight_kg: { min: 1, max: 40, step: 0.01, label: "몸무게", unit: "kg" },
+  head_cm: { min: 25, max: 60, step: 0.1, label: "머리둘레", unit: "cm" },
+} as const;
+export type GrowthField = keyof typeof GROWTH_RANGE;
+export const GROWTH_FIELDS = Object.keys(GROWTH_RANGE) as GrowthField[];
 
 // 기록 시트 종류 칩 (S41a 수유 · S22 잠 · S20 기저귀 · S23 약 · S25 활동 · 노트). 다른 종류는 각 슬라이스에서 더한다
-export type SheetKind = "feed" | "sleep" | "diaper" | "medicine" | "temperature" | "activity" | "note";
+export type SheetKind =
+  | "feed"
+  | "sleep"
+  | "diaper"
+  | "medicine"
+  | "temperature"
+  | "growth"
+  | "activity"
+  | "note";
 export const SHEET_KIND_LABEL: Record<SheetKind, string> = {
   feed: "수유",
   sleep: "잠",
   diaper: "기저귀",
   medicine: "약",
   temperature: "체온",
+  growth: "성장",
   activity: "활동",
   note: "노트",
 };

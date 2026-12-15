@@ -503,6 +503,48 @@ export async function afterNoteSaved(input: {
 
 // 체온 (S30d, Q51): "엄마가 14:20에 체온을 쟀어요 (37.8℃)". 판정 글(열 · 정상)은 쓰지 않는다
 // 진료 신호는 알림으로 보내지 않고 홈 카드로만 보인다 [가정: 재촉 푸시 없음 Q33을 따른다]
+// 성장 (S24): 값은 알림에 넣지 않고 무엇을 쟀는지만 (판정 글 없음)
+const GROWTH_WORD = { height_cm: "키", weight_kg: "몸무게", head_cm: "머리둘레" } as const;
+
+export async function afterGrowthSaved(input: {
+  householdId: string;
+  userId: string;
+  displayName: string;
+  childId: string;
+  measured: (keyof typeof GROWTH_WORD)[];
+  recordId: string;
+  at: Date;
+  savedAt: number;
+  timeChip?: string;
+}) {
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "record_created",
+    event_props: {
+      record_id: input.recordId,
+      kind: "growth",
+      from: "sheet",
+      measured: input.measured,
+      ...(input.timeChip ? { time_chip: input.timeChip } : {}),
+      delay_min: Math.max(0, Math.round((input.savedAt - input.at.getTime()) / 60_000)),
+    },
+  });
+
+  try {
+    const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
+    const child = kids?.find((k) => k.id === input.childId);
+    const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
+    const what = input.measured.map((m) => GROWTH_WORD[m]).join("·");
+    await notifyHousehold(input.householdId, input.userId, {
+      body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}${withObject(what)} 쟀어요`,
+      url: "/",
+      tag: `record-${input.recordId}`,
+    });
+  } catch (e) {
+    console.error("[push] 성장 알림 실패", e);
+  }
+}
+
 export async function afterTemperatureSaved(input: {
   householdId: string;
   userId: string;

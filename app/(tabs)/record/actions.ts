@@ -11,6 +11,7 @@ import {
   afterDiaperSaved,
   afterFeedSaved,
   afterFinishedFeedSaved,
+  afterGrowthSaved,
   afterMedicineSaved,
   afterNoteSaved,
   afterSideSwitched,
@@ -29,6 +30,9 @@ import {
   FEED_MEMO_MAX,
   FEED_MENU_MAX,
   FUTURE_MESSAGE,
+  GROWTH_FIELDS,
+  GROWTH_RANGE,
+  type GrowthField,
   TEMP_MAX,
   TEMP_MIN,
   TIME_CHIPS,
@@ -720,6 +724,75 @@ export async function recordTemperature(
     displayName: member.display_name,
     childId,
     celsius,
+    recordId: saved.record_id,
+    at: new Date(saved.started_at),
+    savedAt: Date.now(),
+    timeChip: chip,
+  });
+  return goHome(childId);
+}
+
+// ── 성장 (S24): 키 · 몸무게 · 머리둘레 중 잰 것만(하나 이상) · 시각 · 메모. 건강 정보에 동의한 사람만 ─────
+// 범위는 feed.ts GROWTH_RANGE. 판정 글(정상 · 작아요)은 쓰지 않는다
+
+export async function recordGrowth(
+  _prev: SimpleFormState,
+  formData: FormData,
+): Promise<SimpleFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+  if (!member.health_consent) {
+    return { status: "error", message: "건강 정보에 동의한 사람만 성장을 남길 수 있어요." };
+  }
+
+  const childId = String(formData.get("child_id") ?? "");
+  const memo = String(formData.get("memo") ?? "").trim();
+  const chip = String(formData.get("time_chip") ?? "now") as TimeChip;
+  const at = String(formData.get("at") ?? "");
+  if (!childId) return { status: "error", message: SAVE_FAILED };
+
+  const values: Partial<Record<GrowthField, number>> = {};
+  for (const field of GROWTH_FIELDS) {
+    const raw = String(formData.get(field) ?? "").trim().replace(",", ".");
+    if (!raw) continue;
+    const r = GROWTH_RANGE[field];
+    const digits = r.step === 0.01 ? 100 : 10;
+    const value = Math.round(Number(raw) * digits) / digits;
+    if (!Number.isFinite(value) || value < r.min || value > r.max) {
+      return { status: "error", message: `${r.label}는 ${r.min}~${r.max}${r.unit} 사이로 적어 주세요.` };
+    }
+    values[field] = value;
+  }
+  const measured = GROWTH_FIELDS.filter((f) => values[f] !== undefined);
+  if (measured.length === 0) {
+    return { status: "error", message: "키 · 몸무게 · 머리둘레 중 하나는 적어 주세요." };
+  }
+  if (memo.length > FEED_MEMO_MAX) {
+    return { status: "error", message: `메모는 ${FEED_MEMO_MAX}자까지 적을 수 있어요.` };
+  }
+  const time = readTime(chip, at);
+  if (!time.ok) return { status: "error", message: time.message };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("record_growth", {
+    p_child_id: childId,
+    p_height_cm: values.height_cm ?? null,
+    p_weight_kg: values.weight_kg ?? null,
+    p_head_cm: values.head_cm ?? null,
+    p_started_at: time.date?.toISOString() ?? null,
+    p_memo: memo || null,
+  });
+  if (error?.code === "22008") return { status: "error", message: FUTURE };
+  const saved = Array.isArray(data) ? data[0] : null;
+  if (error || !saved) return { status: "error", message: SAVE_FAILED };
+
+  await afterGrowthSaved({
+    householdId: member.household_id,
+    userId: user.id,
+    displayName: member.display_name,
+    childId,
+    measured,
     recordId: saved.record_id,
     at: new Date(saved.started_at),
     savedAt: Date.now(),
