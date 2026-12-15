@@ -41,6 +41,9 @@
 | S23 투약 기록 | `slice/S23` | 499fd08 | `20261214010000_s23_medicine` | `record_medicine` 함수만 새로 더했다(권한은 S20 건강 정책을 그대로 씀). 되돌려도 남긴 투약 기록은 그대로 남는다. 같은 커밋에서 기록 시트 틀(S41a)의 칩 줄 shrink-0과 시트 key도 고쳤으니, S23을 되돌리면 두 문제(칩 줄이 사라짐, 다시 열 때 앞 시트 상태가 남음)가 돌아온다 |
 | S29 하루 피드백 (사실 요약) | `slice/S29` | c1c8899 | (없음) | DB를 바꾸지 않았다(기존 표를 읽기만). 되돌리면 `/feedback` 화면 · `lib/day-summary.ts` · 홈 배너 "오늘 하루 정리 보기"가 사라지고, 남긴 기록과 `feedback_opened` 이벤트는 그대로 남는다 |
 | S25 활동 · 노트 기록 | `slice/S25` | c122ef5 | `20261214020000_s25_activity_note` | 되돌리기 SQL은 파일 끝(`record_activity` · `record_note` 함수 지우기). 표는 바꾸지 않았다. 되돌리면 시트의 [활동] [노트] 칸 · 알림 · 하루 정리의 활동 · 노트 줄이 사라지고, 이미 남긴 활동 · 노트 기록은 records에 그대로 남는다 |
+| S30a 개월 기준 표 | `slice/S30a` | 9ddccc3 | `20261214030000_s30a_month_norms` · `20261214060000_s30a_newborn_sleep` | 되돌리기 SQL은 각 파일 끝(`month_norms` 표 지우기 · 0~1개월 수면 줄 지우기). S30 편지는 `checked_on`이 있는 줄만 읽으니, 표를 지우면 편지의 개월 기준 평가만 사라진다. 지금 8줄 모두 사용자 대조 전([△]) |
+| S30d 진료 신호 · 체온 · 기저귀 피 | `slice/S30d` | adb9e71 | `20261214070000_s30d_care_signals` | 되돌리기 SQL은 파일 끝(`care_signals` · `care_facts` 표, `record_temperature` 지우기, `record_diaper`를 6개 인자 S20 정의로 되돌리기). 남긴 체온 기록과 `detail.blood`는 records에 그대로 남는다. S30 편지가 `lib/care-signals.ts`를 쓰므로 S30을 먼저 되돌린다 |
+| S30 육아 비서 편지 | `slice/S30` | f4e5b10 | `20261214040000_s30_daily_letter` · `20261214080000_s30_letter_batch` | 되돌리기 SQL은 각 파일 끝(편지 동의 칸 · `daily_feedback` · `set_letter_enabled`, Batch 칸). Vercel Cron(`vercel.json`)과 `/api/cron/letters`도 함께 사라진다. 되돌린 뒤 Vercel 환경변수 `SUPABASE_SECRET_KEY` · `CRON_SECRET`은 지워도 된다. 이미 만든 편지는 `daily_feedback`과 함께 사라진다 |
 
 ## DB 되돌리기 확인
 
