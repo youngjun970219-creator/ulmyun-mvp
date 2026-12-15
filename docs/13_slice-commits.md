@@ -45,6 +45,7 @@
 | S30d 진료 신호 · 체온 · 기저귀 피 | `slice/S30d` | adb9e71 | `20261214070000_s30d_care_signals` | 되돌리기 SQL은 파일 끝(`care_signals` · `care_facts` 표, `record_temperature` 지우기, `record_diaper`를 6개 인자 S20 정의로 되돌리기). 남긴 체온 기록과 `detail.blood`는 records에 그대로 남는다. S30 편지가 `lib/care-signals.ts`를 쓰므로 S30을 먼저 되돌린다 |
 | S30 육아 비서 편지 | `slice/S30` | f4e5b10 | `20261214040000_s30_daily_letter` · `20261214080000_s30_letter_batch` | 되돌리기 SQL은 각 파일 끝(편지 동의 칸 · `daily_feedback` · `set_letter_enabled`, Batch 칸). Vercel Cron(`vercel.json`)과 `/api/cron/letters`도 함께 사라진다. 되돌린 뒤 Vercel 환경변수 `SUPABASE_SECRET_KEY` · `CRON_SECRET`은 지워도 된다. 이미 만든 편지는 `daily_feedback`과 함께 사라진다 |
 | DS1 디자인 토큰 원본 | `slice/DS1` | efa052f | 없음 | `git revert efa052f`. `app/globals.css`에 @theme 블록이 돌아오고 `design-tokens/` · `app/tokens.css`가 사라진다. 화면은 그대로다(값이 같음). DS2 이후를 먼저 되돌린다 |
+| DS2 하드코딩 값을 토큰으로 | `slice/DS2` | 12f9d45 | 없음 | `git revert 12f9d45`. 화면 파일에 `#fdeaea`·`text-white`·그림자 값이 돌아오고 `lib/design-tokens.ts`가 사라진다. 화면은 그대로다. DS3 이후를 먼저 되돌린다 |
 
 ## DB 되돌리기 확인
 
