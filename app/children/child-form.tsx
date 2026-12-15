@@ -225,7 +225,7 @@ function Stepper({
           <span
             className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-sm ${
               done || active
-                ? "border-coral bg-coral text-white"
+                ? "border-coral bg-coral text-on-action"
                 : "border-line bg-card text-faint"
             }`}
           >

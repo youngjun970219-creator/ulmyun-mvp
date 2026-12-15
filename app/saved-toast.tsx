@@ -40,7 +40,7 @@ export function SavedToast() {
       className="pointer-events-none fixed inset-x-0 bottom-24 z-30 flex justify-center px-6"
     >
       {message && (
-        <p className="rounded-full bg-ink px-5 py-3 font-medium text-white shadow-lg">
+        <p className="rounded-full bg-ink px-5 py-3 font-medium text-on-action shadow-lg">
           ✓ {message}
         </p>
       )}

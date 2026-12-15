@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { colors } from "@/lib/design-tokens";
 
 // 웹 앱 정보 (S6). 홈 화면에 추가하면 앱처럼 열리고, 아이폰은 이렇게 연 뒤에만 알림을 받는다
 export default function manifest(): MetadataRoute.Manifest {
@@ -9,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#faf6f1",
-    theme_color: "#faf6f1",
+    background_color: colors.cream,
+    theme_color: colors.cream,
     lang: "ko",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },

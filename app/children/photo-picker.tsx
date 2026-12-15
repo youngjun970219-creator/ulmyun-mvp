@@ -124,7 +124,7 @@ export function PhotoBox({
         {variant === "avatar" ? (
           <>
             <ChildAvatar size={64} photoUrl={photoUrl} />
-            <span className="absolute -right-0.5 -bottom-0.5 flex size-6 items-center justify-center rounded-full border-2 border-card bg-ink text-white">
+            <span className="absolute -right-0.5 -bottom-0.5 flex size-6 items-center justify-center rounded-full border-2 border-card bg-ink text-on-action">
               <Camera aria-hidden size={12} strokeWidth={2.4} />
             </span>
           </>

@@ -13,7 +13,7 @@ export function CareSignalCard({ signals, title }: { signals: CareSignal[]; titl
       role="alert"
       aria-label={title ?? "진료 신호"}
       className={`flex flex-col gap-3 rounded-card border-2 p-5 ${
-        emergency ? "border-danger bg-[#fdeaea]" : "border-coral bg-coral-soft"
+        emergency ? "border-danger bg-danger-subtle" : "border-coral bg-coral-soft"
       }`}
     >
       {title && <h2 className="text-sm font-semibold text-muted">{title}</h2>}

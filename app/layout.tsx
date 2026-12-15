@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { colors } from "@/lib/design-tokens";
 
 // Pretendard (OFL-1.1, app/fonts/Pretendard-LICENSE.txt). 한글을 포함한 가변 글꼴 하나만 쓴다
 const pretendard = localFont({
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#faf6f1",
+  themeColor: colors.cream,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

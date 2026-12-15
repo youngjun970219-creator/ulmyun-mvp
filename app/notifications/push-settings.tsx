@@ -270,7 +270,7 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
 
 function Step({ n }: { n: number }) {
   return (
-    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-coral text-sm font-bold text-white">
+    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-coral text-sm font-bold text-on-action">
       {n}
     </span>
   );

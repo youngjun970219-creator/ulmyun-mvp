@@ -386,7 +386,7 @@ const tileClass = (selected: boolean) =>
 
 const chipClass = (selected: boolean) =>
   `inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border px-4 text-base font-semibold transition-colors ${
-    selected ? "border-coral bg-coral text-white" : "border-line bg-card text-ink active:bg-soft"
+    selected ? "border-coral bg-coral text-on-action" : "border-line bg-card text-ink active:bg-soft"
   }`;
 
 function FeedSheetBody({

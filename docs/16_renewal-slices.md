@@ -74,6 +74,8 @@
 - **파일:** components/care-signal-card.tsx, app/bottom-tabs.tsx, app/layout.tsx, app/manifest.ts, `text-white` 8곳
 - **완료 조건:** 6장의 찾기 명령으로 화면 파일에 `#`색 0개. 진료 신호 카드·가운데 + 캡처가 같다
 - **이어지는 S:** S30d S39 S37
+- **상태:** [기반] 완료 (12/15) **확인함:** 찾기 명령(`#색 · rgb( · text-white · shadow-[ · bg-[`)으로 `app` `components` `lib` 화면 파일에 0개 · 브라우저 계산값이 바꾸기 전과 같다(가운데 + 글자 `rgb(255,255,255)`·그림자 `rgba(238,111,87,0.35) 0 6px 16px`, 응급 카드 배경 `rgb(253,234,234)`, `theme-color`·manifest `#faf6f1`) · 홈 캡처 같음 · `next build` 통과. **문서와 다른 점:** 흰 글자는 8곳이 아니라 9곳이라 모두 `text-on-action`으로 바꿨다. `themeColor`·manifest는 CSS를 못 써서 `build.mjs`가 `lib/design-tokens.ts`(색 값)도 만들게 했다
+- 점검: ①⚠️(기반) ②⚠️(기반, DB·권한 없음) ③✅ ④✅ ⑤✅(경고 색은 진료 신호 카드에만) ⑥✅
 
 ### DS3. 뜻 토큰 (글자·간격·누르기 크기)
 - **할 일:** [15](15_design-system-plan.md) 1-2 표의 이름을 `@theme`에 더한다. 화면은 아직 바꾸지 않는다(이름만 생김)

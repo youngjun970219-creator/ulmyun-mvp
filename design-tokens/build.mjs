@@ -44,3 +44,13 @@ ${blocks.join("\n\n")}
 const out = join(here, "..", "app", "tokens.css");
 writeFileSync(out, css);
 console.log(`만들었어요: app/tokens.css (${css.split("\n").length}줄)`);
+
+// CSS를 못 쓰는 곳(뷰포트 themeColor · manifest)이 같은 색을 읽도록 TS 파일도 만든다
+const colors = Object.fromEntries(
+  Object.entries(tokens.color).map(([name, { value }]) => [name, value]),
+);
+const ts = `// 이 파일은 design-tokens/build.mjs가 만든다. 직접 고치지 말 것.
+export const colors = ${JSON.stringify(colors, null, 2)} as const;
+`;
+writeFileSync(join(here, "..", "lib", "design-tokens.ts"), ts);
+console.log("만들었어요: lib/design-tokens.ts");

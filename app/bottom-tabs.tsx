@@ -50,7 +50,7 @@ export function BottomTabsView({ pathname }: { pathname: string }) {
             className="-mt-7 flex flex-col items-center gap-1 text-xs font-semibold text-ink"
           >
             <span
-              className={`flex size-16 items-center justify-center rounded-full bg-coral text-white shadow-[0_6px_16px_rgb(238_111_87/0.35)] ring-4 transition-colors active:bg-coral-dark ${
+              className={`flex size-16 items-center justify-center rounded-full bg-coral text-on-action shadow-fab ring-4 transition-colors active:bg-coral-dark ${
                 recordActive ? "ring-coral-soft" : "ring-card"
               }`}
             >

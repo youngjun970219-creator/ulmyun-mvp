@@ -45,7 +45,7 @@ export function FedButton({
         <button
           type="submit"
           disabled={pending}
-          className="inline-flex min-h-11 items-center justify-center rounded-field bg-coral px-4 text-base font-semibold text-white active:bg-coral-dark disabled:bg-faint"
+          className="inline-flex min-h-11 items-center justify-center rounded-field bg-coral px-4 text-base font-semibold text-on-action active:bg-coral-dark disabled:bg-faint"
         >
           {pending ? "저장 중…" : "먹였어요"}
         </button>
@@ -57,7 +57,7 @@ export function FedButton({
           className="pointer-events-none fixed inset-x-0 bottom-24 z-30 flex justify-center px-6"
         >
           <p
-            className={`rounded-full px-5 py-3 font-medium text-white shadow-lg ${
+            className={`rounded-full px-5 py-3 font-medium text-on-action shadow-lg ${
               state.status === "ok" ? "bg-ink" : "bg-coral-dark"
             }`}
           >

@@ -6,7 +6,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 export const buttonClass = {
   primary:
-    "inline-flex min-h-13 w-full items-center justify-center rounded-field bg-coral px-5 text-lg font-semibold text-white transition-colors active:bg-coral-dark disabled:bg-faint",
+    "inline-flex min-h-13 w-full items-center justify-center rounded-field bg-coral px-5 text-lg font-semibold text-on-action transition-colors active:bg-coral-dark disabled:bg-faint",
   secondary:
     "inline-flex min-h-13 w-full items-center justify-center rounded-field border border-line bg-card px-5 text-lg font-semibold text-ink transition-colors active:bg-soft disabled:text-faint",
   small:

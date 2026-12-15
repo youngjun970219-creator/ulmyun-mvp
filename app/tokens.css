@@ -12,6 +12,8 @@
   --color-coral-dark: #d9583f; /* 주 버튼을 누를 때 */
   --color-coral-soft: #fdebe6; /* 코랄 옅은 배경 */
   --color-danger: #d93b3b; /* 오류 글자 */
+  --color-danger-subtle: #fdeaea; /* 진료 신호 응급 카드 배경 (경고 색은 이 카드에만, Q33) */
+  --color-on-action: #ffffff; /* 코랄·진한 바탕 위 글자 */
 
   --font-sans: var(--font-pretendard), system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; /* Pretendard(next/font/local) 먼저 */
 
@@ -19,4 +21,5 @@
   --radius-field: 0.875rem; /* 14px, 입력 칸·버튼 */
 
   --shadow-card: 0 2px 12px rgb(60 40 20 / 0.06);
+  --shadow-fab: 0 6px 16px rgb(238 111 87 / 0.35); /* 가운데 + 기록 버튼 */
 }
