@@ -46,6 +46,7 @@
 | S30 육아 비서 편지 | `slice/S30` | f4e5b10 | `20261214040000_s30_daily_letter` · `20261214080000_s30_letter_batch` | 되돌리기 SQL은 각 파일 끝(편지 동의 칸 · `daily_feedback` · `set_letter_enabled`, Batch 칸). Vercel Cron(`vercel.json`)과 `/api/cron/letters`도 함께 사라진다. 되돌린 뒤 Vercel 환경변수 `SUPABASE_SECRET_KEY` · `CRON_SECRET`은 지워도 된다. 이미 만든 편지는 `daily_feedback`과 함께 사라진다 |
 | DS1 디자인 토큰 원본 | `slice/DS1` | efa052f | 없음 | `git revert efa052f`. `app/globals.css`에 @theme 블록이 돌아오고 `design-tokens/` · `app/tokens.css`가 사라진다. 화면은 그대로다(값이 같음). DS2 이후를 먼저 되돌린다 |
 | DS2 하드코딩 값을 토큰으로 | `slice/DS2` | 12f9d45 | 없음 | `git revert 12f9d45`. 화면 파일에 `#fdeaea`·`text-white`·그림자 값이 돌아오고 `lib/design-tokens.ts`가 사라진다. 화면은 그대로다. DS3 이후를 먼저 되돌린다 |
+| DS3 뜻 토큰(글자·간격·누르는 크기) | `slice/DS3` | 609b148 | 없음 | `git revert 609b148`. 새 이름 변수가 사라지고 `@theme static`이 `@theme`로, 문서 폴더 제외 줄이 빠진다. 화면이 새 이름을 쓰기 시작한 뒤(DS4·DS7·UI)에는 그쪽을 먼저 되돌린다 |
 
 ## DB 되돌리기 확인
 
