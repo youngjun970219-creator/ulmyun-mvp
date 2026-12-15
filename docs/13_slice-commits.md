@@ -44,6 +44,7 @@
 | S30a 개월 기준 표 | `slice/S30a` | 9ddccc3 | `20261214030000_s30a_month_norms` · `20261214060000_s30a_newborn_sleep` | 되돌리기 SQL은 각 파일 끝(`month_norms` 표 지우기 · 0~1개월 수면 줄 지우기). S30 편지는 `checked_on`이 있는 줄만 읽으니, 표를 지우면 편지의 개월 기준 평가만 사라진다. 지금 8줄 모두 사용자 대조 전([△]) |
 | S30d 진료 신호 · 체온 · 기저귀 피 | `slice/S30d` | adb9e71 | `20261214070000_s30d_care_signals` | 되돌리기 SQL은 파일 끝(`care_signals` · `care_facts` 표, `record_temperature` 지우기, `record_diaper`를 6개 인자 S20 정의로 되돌리기). 남긴 체온 기록과 `detail.blood`는 records에 그대로 남는다. S30 편지가 `lib/care-signals.ts`를 쓰므로 S30을 먼저 되돌린다 |
 | S30 육아 비서 편지 | `slice/S30` | f4e5b10 | `20261214040000_s30_daily_letter` · `20261214080000_s30_letter_batch` | 되돌리기 SQL은 각 파일 끝(편지 동의 칸 · `daily_feedback` · `set_letter_enabled`, Batch 칸). Vercel Cron(`vercel.json`)과 `/api/cron/letters`도 함께 사라진다. 되돌린 뒤 Vercel 환경변수 `SUPABASE_SECRET_KEY` · `CRON_SECRET`은 지워도 된다. 이미 만든 편지는 `daily_feedback`과 함께 사라진다 |
+| DS1 디자인 토큰 원본 | `slice/DS1` | efa052f | 없음 | `git revert efa052f`. `app/globals.css`에 @theme 블록이 돌아오고 `design-tokens/` · `app/tokens.css`가 사라진다. 화면은 그대로다(값이 같음). DS2 이후를 먼저 되돌린다 |
 
 ## DB 되돌리기 확인
 
