@@ -22,6 +22,7 @@ import {
   afterTimerStarted,
 } from "@/lib/feed-after-save";
 import { SELECTED_CHILD_COOKIE, SELECTED_CHILD_MAX_AGE } from "@/lib/selected-child";
+import { koreaDayOfIso, koreaLocalMinute } from "@/lib/record-text";
 import {
   ACTIVITY_MINUTES_MAX,
   ACTIVITY_TYPE_LABEL,
@@ -384,6 +385,9 @@ export async function editFeed(
     }
   }
 
+  // S26: 준비된 이유식에서 고른 기록은 다른 준비된 이유식으로 바꿀 수 있다(개수는 DB가 옮긴다)
+  const foodId = String(formData.get("prepared_food_id") ?? "") || null;
+
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("edit_feed", {
     p_record_id: recordId,
@@ -392,7 +396,9 @@ export async function editFeed(
     p_menu: menu,
     p_ml: ml,
     p_memo: memo || null,
+    p_prepared_food_id: foodId,
   });
+  if (error?.code === "P0001") return { status: "error", message: EMPTY };
   if (error?.code === "22008") return { status: "error", message: FUTURE };
   if (error?.code === "23514") {
     return { status: "error", message: "끝난 시각은 시작한 시각보다 앞설 수 없어요." };
@@ -402,6 +408,12 @@ export async function editFeed(
   }
   const saved = Array.isArray(data) ? data[0] : null;
   if (error || !saved) return { status: "error", message: SAVE_FAILED };
+  await supabase.rpc("log_event", {
+    event_name: "record_edited",
+    event_props: { record_id: recordId, from: "sheet", food_changed: Boolean(foodId) },
+  });
+  // S26: 오늘 기록 목록에서 열었으면 그 날 목록으로 돌아간다
+  if (formData.get("back") === "today") redirect(todayPath(saved.child_id, startedAt.toISOString()));
   return goHome(saved.child_id);
 }
 
@@ -953,4 +965,141 @@ export async function endSleep(
     startedBy: ended.created_by,
   });
   return goHome(ended.child_id);
+}
+
+// ── 기록 고치기 · 지우기 (S26, Q11): 같은 집 누구나, 언제든. 알림은 보내지 않는다 ─────────────
+// 먹이기는 시트 고치기 모드(editFeed), 그 밖의 종류(기저귀 · 잠 · 약 · 체온 · 성장 · 활동 · 노트)는 /records/[id]에서 여기로
+
+// 시각 칸 값("YYYY-MM-DDTHH:mm", 한국 시간). 건드리지 않았으면 원래 시각(초까지)을 그대로 쓴다
+function readEditTime(at: FormDataEntryValue | null, original: FormDataEntryValue | null) {
+  const value = String(at ?? "");
+  const orig = readIso(original);
+  if (orig && value === koreaLocalMinute(orig.toISOString())) return { ok: true as const, date: orig };
+  const t = readTime("wheel", value);
+  if (!t.ok) return t;
+  return { ok: true as const, date: t.date ?? new Date() };
+}
+
+function todayPath(childId: string | null, at: string) {
+  const day = koreaDayOfIso(at);
+  return childId ? `/today?child=${childId}&date=${day}` : `/today?date=${day}`;
+}
+
+const EDIT_FAILED: Record<string, string> = {
+  "22008": FUTURE,
+  "23514": "끝난 시각은 시작한 시각보다 앞설 수 없어요.",
+  "22023": "적은 값을 다시 확인해 주세요.",
+  "42501": "이 기록은 고칠 수 없어요. 건강 정보에 동의했는지, 지워진 기록인지 확인해 주세요.",
+};
+
+export async function editRecord(
+  _prev: SimpleFormState,
+  formData: FormData,
+): Promise<SimpleFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const recordId = String(formData.get("record_id") ?? "");
+  const kind = String(formData.get("kind") ?? "");
+  const start = readEditTime(formData.get("started"), formData.get("orig_start"));
+  if (!start.ok) return { status: "error", message: start.message };
+  let endedAt: Date | null = null;
+  if (formData.get("has_end") === "1") {
+    const end = readEditTime(formData.get("ended"), formData.get("orig_end"));
+    if (!end.ok) return { status: "error", message: end.message };
+    endedAt = end.date;
+  }
+  const text = (name: string) => String(formData.get(name) ?? "").trim();
+  const number = (name: string) => {
+    const raw = text(name).replace(",", ".");
+    return raw === "" ? null : Number(raw);
+  };
+  const memo = text("memo");
+  if (memo.length > (kind === "note" ? NOTE_MAX : FEED_MEMO_MAX)) {
+    return { status: "error", message: "글이 너무 길어요." };
+  }
+
+  let detail: Record<string, unknown> = {};
+  if (kind === "diaper") {
+    const type = text("type");
+    const poo = type === "poo" || type === "both";
+    detail = {
+      type,
+      color: poo ? text("color") || null : null,
+      texture: poo ? text("texture") || null : null,
+      blood: poo && formData.get("blood") === "1",
+    };
+  } else if (kind === "activity") {
+    detail = { type: text("type"), minutes: number("minutes") };
+  } else if (kind === "medicine") {
+    detail = { name: text("name"), amount: number("amount"), unit: text("unit") };
+  } else if (kind === "temperature") {
+    const c = number("celsius");
+    if (c === null || !Number.isFinite(c) || c < TEMP_MIN || c > TEMP_MAX) {
+      return { status: "error", message: `체온은 ${TEMP_MIN}~${TEMP_MAX}℃ 사이로 적어 주세요.` };
+    }
+    detail = { celsius: Math.round(c * 10) / 10 };
+  } else if (kind === "growth") {
+    for (const field of GROWTH_FIELDS) {
+      const v = number(field);
+      if (v === null) continue;
+      const r = GROWTH_RANGE[field];
+      if (!Number.isFinite(v) || v < r.min || v > r.max) {
+        return { status: "error", message: `${r.label}는 ${r.min}~${r.max}${r.unit} 사이로 적어 주세요.` };
+      }
+      detail[field] = Math.round(v * (r.step === 0.01 ? 100 : 10)) / (r.step === 0.01 ? 100 : 10);
+    }
+    if (Object.keys(detail).length === 0) {
+      return { status: "error", message: "키 · 몸무게 · 머리둘레 중 하나는 적어 주세요." };
+    }
+  } else if (kind === "note" && !memo) {
+    return { status: "error", message: "노트 글을 적어 주세요." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("edit_record", {
+    p_record_id: recordId,
+    p_started_at: start.date.toISOString(),
+    p_ended_at: endedAt?.toISOString() ?? null,
+    p_detail: detail,
+    p_memo: memo || null,
+  });
+  const saved = Array.isArray(data) ? data[0] : null;
+  if (error || !saved) {
+    return { status: "error", message: (error?.code && EDIT_FAILED[error.code]) || SAVE_FAILED };
+  }
+  await supabase.rpc("log_event", {
+    event_name: "record_edited",
+    event_props: { record_id: recordId, kind: saved.kind, from: "record_page" },
+  });
+  redirect(todayPath(saved.child_id, start.date.toISOString()));
+}
+
+export async function deleteRecord(
+  _prev: SimpleFormState,
+  formData: FormData,
+): Promise<SimpleFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const recordId = String(formData.get("record_id") ?? "");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("delete_record", { p_record_id: recordId });
+  const gone = Array.isArray(data) ? data[0] : null;
+  if (error || !gone) {
+    return {
+      status: "error",
+      message:
+        error?.code === "42501"
+          ? "이 기록은 지울 수 없어요. 진행 중인 수유는 시작한 사람만 지울 수 있어요."
+          : "지우지 못했어요. 잠시 후 다시 눌러 주세요.",
+    };
+  }
+  await supabase.rpc("log_event", {
+    event_name: "record_deleted",
+    event_props: { record_id: recordId, kind: gone.kind },
+  });
+  redirect(todayPath(gone.child_id, gone.started_at));
 }

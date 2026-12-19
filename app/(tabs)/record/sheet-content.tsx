@@ -30,7 +30,8 @@ export async function RecordSheetContent({
 }: {
   // edit: 고칠 기록 번호 (S42 [그 기록 고치기])
   // kind: 처음 열 종류 칸 (S20 홈 [기저귀] → diaper, S23 홈 약 칸 → medicine)
-  searchParams: Promise<{ child?: string; edit?: string; kind?: string }>;
+  // back: 고친 뒤 돌아갈 곳 (S26, "today"만)
+  searchParams: Promise<{ child?: string; edit?: string; kind?: string; back?: string }>;
   mode: "modal" | "page";
 }) {
   const { user, member } = await getCurrentMember();
@@ -39,7 +40,7 @@ export async function RecordSheetContent({
 
   const supabase = await createClient();
   const [
-    { child: wanted, edit: editId, kind: wantedKind },
+    { child: wanted, edit: editId, kind: wantedKind, back },
     cookieStore,
     { data: kids },
     { data: foods },
@@ -190,6 +191,8 @@ export async function RecordSheetContent({
         ml: typeof rec.detail?.ml === "number" ? rec.detail.ml : null,
         sides: readSides(rec.detail?.sides),
         withFood: rec.prepared_food_id !== null,
+        foodId: rec.prepared_food_id,
+        backToday: back === "today",
         by: rec.created_by === user.id ? null : (nameOf.get(rec.created_by) ?? null),
         mine: rec.created_by === user.id,
       };

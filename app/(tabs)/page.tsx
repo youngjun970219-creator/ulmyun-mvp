@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ChevronRight, ClipboardList, CookingPot, Plus, Refrigerator } from "lucide-react";
+import { ChevronRight, ClipboardList, CookingPot, ListChecks, Plus, Refrigerator } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { allergyText } from "@/lib/allergens";
@@ -234,6 +234,15 @@ function ChildPanel({
         )
       }
     />
+    {/* 바로가기 ⑥ "오늘 기록" (S26): 그날 모든 기록을 시간순으로 보고 고치거나 지운다 */}
+    <Link
+      href={`/today?child=${child.id}`}
+      className="flex min-h-12 items-center gap-3 rounded-card bg-card px-5 py-3 font-semibold shadow-card active:bg-soft"
+    >
+      <ListChecks aria-hidden size={20} className="shrink-0 text-coral" />
+      <span className="flex-1">오늘 기록 전체 보기</span>
+      <ChevronRight aria-hidden size={18} className="text-muted" />
+    </Link>
     <PreparedFoodsCard foods={foods} child={child} />
     </>
   );

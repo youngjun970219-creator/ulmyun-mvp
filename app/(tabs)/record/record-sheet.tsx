@@ -106,8 +106,11 @@ export type SheetEdit = {
   memo: string | null;
   ml: number | null;
   sides: Side[];
-  /** 준비된 이유식에서 고른 기록: 이름은 고치지 않는다 */
+  /** 준비된 이유식에서 고른 기록: 이름 대신 다른 준비된 이유식을 고른다 (S26) */
   withFood: boolean;
+  foodId: string | null;
+  /** 오늘 기록 목록(S26)에서 열었으면 저장 뒤 그 목록으로 */
+  backToday: boolean;
   /** 남긴 사람 이름(내가 남겼으면 null) */
   by: string | null;
   mine: boolean;
@@ -221,7 +224,7 @@ export function RecordSheet({
           <p className="text-sm text-muted break-keep">지워졌거나 우리 집 기록이 아니에요.</p>
         </Card>
       ) : editing && onClient ? (
-        <EditFeedBody key={editing.id} record={editing} child={child} />
+        <EditFeedBody key={editing.id} record={editing} child={child} foods={foods} />
       ) : !child ? (
         <Card className="items-center gap-4 py-8 text-center">
           <p className="text-lg font-semibold break-keep">아이를 먼저 추가해 주세요</p>
@@ -1400,7 +1403,18 @@ function clockLabel(ms: number) {
 // ── 먹이기 기록 고치기 (S42, Q48 · Q11) ─────────────────────────────
 // 기록하기 시트의 고치기 모드. 종류 · 아이 · 준비된 이유식은 그대로 두고 시각 · 메뉴 · ml · 메모만 고친다.
 // 종류 바꾸기 · 지우기는 S26 · S21. 고쳐도 알림은 보내지 않는다 [가정]
-function EditFeedBody({ record, child }: { record: SheetEdit; child: SheetKid | null }) {
+function EditFeedBody({
+  record,
+  child,
+  foods,
+}: {
+  record: SheetEdit;
+  child: SheetKid | null;
+  foods: SheetFood[];
+}) {
+  // S26: 준비된 이유식에서 고른 기록은 다른 준비된 이유식으로 바꿀 수 있다(원래 것 +1, 새것 -1)
+  const [foodId, setFoodId] = useState(record.foodId);
+  const otherFoods = foods.filter((f) => f.id !== record.foodId);
   const [state, action, pending] = useActionState<TimerActionState, FormData>(editFeed, {
     status: "idle",
   });
@@ -1428,6 +1442,7 @@ function EditFeedBody({ record, child }: { record: SheetEdit; child: SheetKid | 
   return (
     <form onSubmit={(e) => submitKeepingFields(e, action)} className="flex flex-col gap-5">
       <input type="hidden" name="record_id" value={record.id} />
+      {record.backToday && <input type="hidden" name="back" value="today" />}
       <input type="hidden" name="time_chip" value={start.chip} />
       <input type="hidden" name="at" value={start.chip === "wheel" ? start.atLocal : ""} />
       <input type="hidden" name="keep_start" value={keepStart ? record.startedAt : ""} />
@@ -1448,9 +1463,39 @@ function EditFeedBody({ record, child }: { record: SheetEdit; child: SheetKid | 
         </p>
         <p className="text-sm text-muted break-keep">
           {record.mine ? "내가" : withSubject(record.by ?? "다른 사람")} 남겼어요
-          {record.withFood ? " · 준비된 이유식에서 고른 기록은 이름을 고치지 않아요" : ""}
         </p>
       </Card>
+
+      {record.withFood && record.foodId && (
+        <div className="flex flex-col gap-2">
+          <span className="text-base font-semibold">먹인 이유식</span>
+          <input type="hidden" name="prepared_food_id" value={foodId ?? ""} />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setFoodId(record.foodId)}
+              aria-pressed={foodId === record.foodId}
+              className={`${buttonClass.small} ${foodId === record.foodId ? "border-coral bg-coral-soft" : ""}`}
+            >
+              {record.menu ?? "지금 이유식"}
+            </button>
+            {otherFoods.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFoodId(f.id)}
+                aria-pressed={foodId === f.id}
+                className={`${buttonClass.small} ${foodId === f.id ? "border-coral bg-coral-soft" : ""}`}
+              >
+                {f.name} · 남은 {f.count}개
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-muted break-keep">
+            다른 이유식으로 바꾸면 원래 이유식은 1개 돌아오고, 고른 이유식이 1개 줄어요.
+          </p>
+        </div>
+      )}
 
       {editableMenu && (
         <Field label="메뉴 (선택)">
