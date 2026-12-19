@@ -14,12 +14,15 @@ import {
 
 export type IngredientFormState =
   | { status: "idle" }
-  | { status: "saved"; message: string; at: number }
+  | { status: "saved"; message: string; at: number; name: string }
   | { status: "error"; message: string };
 
 const SAVE_FAILED = "저장하지 못했어요. 잠시 후 다시 눌러 주세요.";
 
-// 재료 넣기 (S9). 이름·단위가 같으면 DB 함수가 새 줄 대신 수량을 더한다 (Q37). 알림 없음 (Q8)
+// 어디서 담았는지 (S9b 이벤트): 검색 · 자주 넣은 재료 · 그대로 담기
+const ADD_SOURCES = ["search", "frequent", "typed"] as const;
+
+// 재료 넣기 (S9 → S9b 담기 화면). 이름·단위가 같으면 DB 함수가 새 줄 대신 수량을 더하고 넣은 횟수를 1 늘린다 (Q37). 알림 없음 (Q8)
 export async function addIngredient(
   _prev: IngredientFormState,
   formData: FormData,
@@ -31,6 +34,10 @@ export async function addIngredient(
   const name = String(formData.get("name") ?? "").trim();
   const unit = String(formData.get("unit") ?? "").trim();
   const quantity = Number(String(formData.get("quantity") ?? "").trim());
+  const rawSource = String(formData.get("source") ?? "");
+  const source = (ADD_SOURCES as readonly string[]).includes(rawSource)
+    ? rawSource
+    : "typed";
 
   if (name.length < 1 || name.length > INGREDIENT_NAME_MAX) {
     return {
@@ -62,16 +69,17 @@ export async function addIngredient(
   // 테스트 숫자. 기록이 실패해도 재료는 그대로 둔다
   await supabase.rpc("log_event", {
     event_name: "ingredient_added",
-    event_props: { merged: data.merged },
+    event_props: { merged: data.merged, source },
   });
 
   refresh();
   return {
     status: "saved",
     message: data.merged
-      ? `${name} 더 넣었어요 · 지금 ${quantityText(data.quantity)}${unit}`
-      : `${name} ${quantityText(data.quantity)}${unit} 넣었어요`,
+      ? `${name} 더 담았어요 · 지금 ${quantityText(data.quantity)}${unit}`
+      : `${name} ${quantityText(data.quantity)}${unit} 담았어요`,
     at: Date.now(),
+    name,
   };
 }
 

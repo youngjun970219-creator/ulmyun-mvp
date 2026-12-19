@@ -15,7 +15,6 @@ import {
   type Storage,
 } from "@/lib/ingredients";
 import { Card, Loading, Page, PageTitle, TextLink } from "@/components/ui";
-import { IngredientForm } from "./ingredient-form";
 import { IngredientRow } from "./ingredient-row";
 
 // 냉장고 (S9 → S9a): 장 본 재료를 냉장 · 냉동 · 실온으로 나눠 두 사람이 같이 본다.
@@ -72,14 +71,6 @@ async function IngredientsContent({
     .returns<IngredientRowData[]>();
   const rows = data ?? [];
   const today = todayInKorea();
-
-  // 자주 쓰는 재료 버튼: 한 번 넣은 이름(최근 것 먼저, 같은 이름은 하나만)
-  const frequent: { name: string; unit: string }[] = [];
-  for (const row of rows) {
-    if (frequent.length >= 12) break;
-    if (!frequent.some((f) => f.name === row.name))
-      frequent.push({ name: row.name, unit: row.unit });
-  }
 
   const counts = Object.fromEntries(
     STORAGES.map((s) => [s, rows.filter((r) => r.storage === s).length]),
@@ -143,19 +134,16 @@ async function IngredientsContent({
         )}
       </Card>
 
-      <div id="add-ingredient" className="scroll-mt-4">
-        <Card title="재료 넣기">
-          <IngredientForm frequent={frequent} />
-        </Card>
-      </div>
+      {/* 떠 있는 버튼이 마지막 줄을 가리지 않게 */}
+      <div aria-hidden className="h-16" />
 
-      {/* 떠 있는 [+ 재료 담기]. S9b 담기 화면이 생기기 전까지는 아래 "재료 넣기" 칸으로 간다 [가정] */}
-      <a
-        href="#add-ingredient"
+      {/* 떠 있는 [+ 재료 담기] → 재료 담기 화면 (S9b) */}
+      <Link
+        href="/ingredients/add"
         className="fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-10 flex min-h-13 items-center gap-1 rounded-full bg-coral px-5 text-base font-bold text-on-action shadow-lg"
       >
         <Plus aria-hidden size={20} /> 재료 담기
-      </a>
+      </Link>
     </>
   );
 }
