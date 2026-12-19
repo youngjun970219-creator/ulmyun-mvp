@@ -31,12 +31,14 @@ export function AddPicker({
     { status: "idle" },
   );
 
-  // 저장되면 시트를 닫고 검색 칸을 비운다
+  // 저장되면 시트를 닫고 검색 칸을 비운다. 이번에 담은 재료는 "담았어요" 화면(S9c)으로 넘긴다
   const [savedAt, setSavedAt] = useState(0);
+  const [addedIds, setAddedIds] = useState<string[]>([]);
   if (state.status === "saved" && state.at !== savedAt) {
     setSavedAt(state.at);
     setPicked(null);
     setQuery("");
+    if (!addedIds.includes(state.id)) setAddedIds([...addedIds, state.id].slice(-30));
   }
 
   const q = query.trim();
@@ -48,14 +50,16 @@ export function AddPicker({
 
   return (
     <>
-      {state.status === "saved" && !picked && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-card bg-coral-soft px-4 py-3"
-        >
-          <span className="font-semibold text-coral-dark">✓ {state.message}</span>
-          <Link href="/ingredients" className="shrink-0 font-semibold text-ink underline">
-            냉장고 보기
+      {addedIds.length > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-card bg-coral-soft px-4 py-3">
+          <span role="status" className="min-w-0 font-semibold text-coral-dark">
+            {state.status === "saved" ? `✓ ${state.message}` : "담은 재료가 있어요"}
+          </span>
+          <Link
+            href={`/ingredients/added?ids=${addedIds.join(",")}`}
+            className="shrink-0 rounded-full bg-card px-4 py-2 font-semibold text-ink"
+          >
+            다 담았어요 · {addedIds.length}개
           </Link>
         </div>
       )}

@@ -14,7 +14,7 @@ import {
 
 export type IngredientFormState =
   | { status: "idle" }
-  | { status: "saved"; message: string; at: number; name: string }
+  | { status: "saved"; message: string; at: number; name: string; id: string }
   | { status: "error"; message: string };
 
 const SAVE_FAILED = "저장하지 못했어요. 잠시 후 다시 눌러 주세요.";
@@ -80,6 +80,7 @@ export async function addIngredient(
       : `${name} ${quantityText(data.quantity)}${unit} 담았어요`,
     at: Date.now(),
     name,
+    id: data.id,
   };
 }
 
