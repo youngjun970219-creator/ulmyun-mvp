@@ -14,6 +14,7 @@ import { LogoutButton } from "@/app/logout-button";
 import { SavedToast } from "@/app/saved-toast";
 import { InviteLink } from "./invite-link";
 import { LetterSetting } from "./letter-setting";
+import { PhotoSetting } from "./photo-setting";
 
 // 설정 (S38, Q30, docs/08 7-1): 아이 → 우리 집 구성원·초대 링크(S4) → 앱 설정 → 로그아웃
 // 주소는 /household 그대로 [제안]. 하단 탭 이름은 "설정"(S39)
@@ -53,7 +54,7 @@ async function SettingsContent() {
         .single(),
       supabase
         .from("members")
-        .select("user_id, display_name, joined_at")
+        .select("user_id, display_name, joined_at, photo_ai_consent_at")
         .eq("household_id", member.household_id)
         .order("joined_at"),
       // 첫 화면과 같은 아이 목록 (S38 서버: 새 기능 없음)
@@ -158,6 +159,11 @@ async function SettingsContent() {
             개인정보처리방침
           </SettingRow>
           <LetterSetting initial={household?.letter_enabled === true} />
+          <PhotoSetting
+            initial={Boolean(
+              (members ?? []).find((m) => m.user_id === user.id)?.photo_ai_consent_at,
+            )}
+          />
         </ul>
       </Card>
     </>
