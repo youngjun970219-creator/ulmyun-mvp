@@ -52,6 +52,7 @@
 | S9a 냉장고 보관 위치·기한 | `slice/S9a` | 48844d6 | `20261219010000_s9a_storage_expiry` (되돌리기: 세 함수 `set_ingredient_storage` · `set_ingredient_expiry` · `delete_ingredient` 지우기, 칸 권한 거두기, `storage` · `expires_on` · `category` 칸 지우기. 파일 끝 주석) | `git revert 48844d6` 뒤 새 마이그레이션으로 되돌린다. 적어 둔 위치·기한은 사라지고 재료 줄은 남는다. 지운 재료는 계속 숨겨진다 |
 | S9b 재료 담기 화면 | `slice/S9b` | 0f76d99 | `20261219020000_s9b_add_count` (되돌리기: `add_ingredient()`를 S9 모양으로 되돌리고 `add_count` 칸 지우기. 파일 끝 주석) | `git revert 0f76d99` 뒤 새 마이그레이션으로 되돌린다. 넣은 횟수만 사라지고 재료는 그대로 남는다. 되돌리면 냉장고 화면의 예전 "재료 넣기" 칸이 돌아온다 |
 | S9c 담았어요 + 위치·기한 고르기 | `slice/S9c` | e17df91 | 없음 | `git revert e17df91`. 화면만 사라지고 재료 · 위치 · 기한은 그대로 남는다 |
+| S10b 재료 사진으로 담기 (Gemini) | `slice/S10b` | 9ff9454 | `20261219030000_s10b_photo_scans` (되돌리기: 저장소 `photo-scans`의 사진을 먼저 비운 뒤 파일 끝 주석 SQL로 표·함수·정책·동의 칸 지우기) | `git revert 9ff9454` 뒤 새 마이그레이션으로 되돌린다. 사진 담기 화면·기록만 사라지고, 냉장고에 넣은 재료는 그대로 남는다 |
 
 ## DB 되돌리기 확인
 
