@@ -8,6 +8,7 @@ import {
   INGREDIENT_NAME_MAX,
   INGREDIENT_QUANTITY_MAX,
   INGREDIENT_UNIT_MAX,
+  isStorage,
   quantityText,
 } from "@/lib/ingredients";
 
@@ -89,5 +90,74 @@ export async function changeIngredientQuantity(formData: FormData) {
     p_id: id,
     p_delta: delta,
   });
+  refresh();
+}
+
+// 위치 바꾸기 (S9a): 냉장 · 냉동 · 실온
+export async function setIngredientStorage(formData: FormData) {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const id = String(formData.get("id") ?? "");
+  const storage = formData.get("storage");
+  if (!id || !isStorage(storage)) return;
+
+  const supabase = await createClient();
+  await supabase.rpc("set_ingredient_storage", { p_id: id, p_storage: storage });
+  refresh();
+}
+
+export type ExpiryFormState =
+  | { status: "idle" }
+  | { status: "error"; message: string };
+
+// 기한 적기 · 지우기 (S9a). 사람이 적은 날짜만 저장한다. 앱이 기한을 정하지 않는다 (Q7 12/15)
+export async function setIngredientExpiry(
+  _prev: ExpiryFormState,
+  formData: FormData,
+): Promise<ExpiryFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const id = String(formData.get("id") ?? "");
+  const clear = formData.get("clear") === "1";
+  const date = String(formData.get("expires_on") ?? "").trim();
+  if (!id) return { status: "error", message: SAVE_FAILED };
+  if (!clear && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return { status: "error", message: "날짜를 골라 주세요." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_ingredient_expiry", {
+    p_id: id,
+    p_expires_on: clear ? null : date,
+  });
+  if (error) {
+    return {
+      status: "error",
+      message: error.code === "22008" ? "날짜를 다시 골라 주세요." : SAVE_FAILED,
+    };
+  }
+
+  await supabase.rpc("log_event", {
+    event_name: "ingredient_expiry_set",
+    event_props: { cleared: clear },
+  });
+  refresh();
+  return { status: "idle" };
+}
+
+// 재료 지우기 (S9a): 화면에서 숨긴다(deleted_at)
+export async function deleteIngredient(formData: FormData) {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+  const supabase = await createClient();
+  await supabase.rpc("delete_ingredient", { p_id: id });
   refresh();
 }
