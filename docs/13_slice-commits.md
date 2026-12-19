@@ -48,6 +48,7 @@
 | DS2 하드코딩 값을 토큰으로 | `slice/DS2` | 12f9d45 | 없음 | `git revert 12f9d45`. 화면 파일에 `#fdeaea`·`text-white`·그림자 값이 돌아오고 `lib/design-tokens.ts`가 사라진다. 화면은 그대로다. DS3 이후를 먼저 되돌린다 |
 | DS3 뜻 토큰(글자·간격·누르는 크기) | `slice/DS3` | 609b148 | 없음 | `git revert 609b148`. 새 이름 변수가 사라지고 `@theme static`이 `@theme`로, 문서 폴더 제외 줄이 빠진다. 화면이 새 이름을 쓰기 시작한 뒤(DS4·DS7·UI)에는 그쪽을 먼저 되돌린다 |
 | S24 성장 기록 | `slice/S24` | 763c63a | `20261215010000_s24_growth` (되돌리기: `drop function public.record_growth(uuid, numeric, numeric, numeric, timestamptz, text)`) | `git revert 763c63a` 뒤 새 마이그레이션으로 함수를 지운다. 남긴 성장 기록은 records에 그대로 남는다 |
+| S26 오늘 기록 보기·고치기·지우기 | `slice/S26` | c6813a3 | `20261215020000_s26_edit_delete` (DB에는 `s26_edit_delete` · `s26_edit_feed_definer` 두 번에 적용. 되돌리기: `drop function public.edit_record(uuid, timestamptz, timestamptz, jsonb, text)`, `drop function public.delete_record(uuid)`, 7칸 `edit_feed` 지우고 `20261213060000_s42_edit_feed.sql`의 6칸 `edit_feed` 다시 만들기) | `git revert c6813a3` 뒤 새 마이그레이션으로 함수를 되돌린다. 지운 기록은 deleted_at만 붙어 남아 있고, 이유식 개수는 되돌리지 않는다 |
 
 ## DB 되돌리기 확인
 
