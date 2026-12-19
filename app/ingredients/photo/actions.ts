@@ -31,7 +31,7 @@ export async function agreePhotoConsent() {
 export type ScanState =
   | { status: "idle" }
   | { status: "failed"; at: number } // 재료를 찾지 못함
-  | { status: "limit"; at: number } // 하루 한도
+  | { status: "limit"; at: number } // Gemini 무료 등급이 막힘(429)
   | { status: "error"; message: string; at: number };
 
 // 원본 사진 크기 한도 (휴대폰이 먼저 줄여 보내지만, 못 줄였을 때를 위해) — next.config의 bodySizeLimit보다 작게
@@ -63,10 +63,6 @@ export async function scanPhoto(_prev: ScanState, formData: FormData): Promise<S
     .rpc("start_photo_scan", { p_kind: "food" })
     .single<{ id: string; photo_path: string }>();
   if (startError || !scan) {
-    if (startError?.message.includes("daily_limit")) {
-      await logScan(supabase, "limit", 0);
-      return { status: "limit", at: Date.now() };
-    }
     if (startError?.message.includes("photo_consent_required")) redirect("/ingredients/photo");
     return { status: "error", message: "잠시 후 다시 해 주세요.", at: Date.now() };
   }

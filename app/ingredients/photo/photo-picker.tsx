@@ -9,7 +9,7 @@ import { scanPhoto, type ScanState } from "./actions";
 // 긴 변 1,568px (서버도 같은 크기로 다시 저장한다)
 const MAX_SIDE = 1568;
 
-// 안내 · 고르기 · 읽는 중 · 실패 · 한도 (S10b). 성공하면 서버가 확인 화면으로 보낸다
+// 안내 · 고르기 · 읽는 중 · 실패 · Gemini가 막힘 (S10b). 성공하면 서버가 확인 화면으로 보낸다
 export function PhotoPicker() {
   const [state, action, pending] = useActionState<ScanState, FormData>(scanPhoto, {
     status: "idle",
