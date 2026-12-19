@@ -34,7 +34,7 @@
 | UI8 | 설정·초대 링크 | UI | 있음 | 없음 | S38 S4 | DS7 |
 | UI9 | 아이 추가·고치기·사진 | UI | 있음 | 없음 | S3 S36 S38 | DS7 |
 | UI10 | 하루 정리·AI 편지 | UI | 있음 | 없음 | S29 S30 S30d | **S30 끝** |
-| UI11 | 이유식·재료 목록과 입력 | UI | 있음 | 없음 | S12 S9 S43 | DS7 |
+| UI11 | 이유식·재료 목록과 입력 | UI | 있음 | 없음 | S12 S9 S9a~S9e S10a S10b S43 | DS7 |
 | UI12 | 로그인·집 만들기·초대로 들어오기 | UI | 있음 | 없음 | S1 S2 S5 | DS7 |
 | UI13 | 알림 설정 | UI | 있음 | 없음 | S6 S7 | DS7 |
 | UI14 | 준비 중 화면 4개 | UI | 있음 | 없음 | S39 S40 | DS7 |
@@ -56,6 +56,8 @@
 | NAT8 | 안드로이드 위젯 버튼 한 번 기록 | NAT | 위젯 | 없음 | S28 | NAT7 |
 
 **권장 순서 [제안]:** DS1 → DS2 → DS3 → DS4 → DS5 →(시안)→ DS7 → UI1~UI9·UI11~UI14 → (S30 뒤) DS6·UI10. 앱은 MOB0을 DS와 **나란히** 먼저 해 본다. 통과하면 MOB1~MOB7 → NAT1~NAT8.
+
+> **12/15 냉장고 ([19](../docs/19_fridge-ingredients-photo.md), 사용자 결정 "지금"):** S9a~S9e · S10a · S10b는 S30 뒤 남은 DS·UI보다 먼저 만든다. 지금 토큰(DS1~DS3)과 지금 화면 모양으로 만들고, 새 디자인은 UI11이 입힌다. 레퍼런스의 캐릭터·색·문구는 쓰지 않는다.
 
 ---
 
@@ -126,7 +128,7 @@
 | UI8 | household/page.tsx, invite-link.tsx, logout-button.tsx | R-S4 R-S38 |
 | UI9 | children/child-form.tsx, photo-picker.tsx, child-avatar.tsx | R-S3 R-S36 R-S38 |
 | UI10 | feedback/page.tsx, letter.tsx, household/letter-setting.tsx | R-S29 R-S30 |
-| UI11 | foods/**, ingredients/** | R-S9 R-S12 |
+| UI11 | foods/**, ingredients/** | R-S9 R-S9a~R-S10b R-S12 |
 | UI12 | login, start, join, email-code-form.tsx | R-S1 R-S2 R-S5 |
 | UI13 | notifications/** | R-S6 |
 | UI14 | coming-soon.tsx | R-S39 |
