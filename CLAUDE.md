@@ -12,6 +12,7 @@ Claude는 작업을 시작하기 전에 이 파일을 먼저 읽어요.
 - 배포: Vercel
 - 스토어 앱 (12/15 사용자 결정, decisions Q45): **Expo + React Native + WebView**로 지금 Next.js를 감싼다. 탭·헤더·화면 전환·뒤로가기·Safe Area·위젯·실시간 활동·푸시는 네이티브, 기능 화면은 WebView. Expo 프로젝트는 S30 뒤, MOB0 기술 확인(docs/17 V1~V3)이 통과한 뒤 만든다
 - 데이터베이스와 로그인(Supabase)은 필요한 주차에 연결해요.
+- 지역 (12/20 사용자 결정): DB는 Supabase **서울(ap-northeast-2) 프로젝트 `cmxazwatznalyrxnlcrh`(ulmyun-seoul)**, 서버 함수는 Vercel **서울(icn1)**. 옛 시드니 프로젝트 `gqhvhilsvbeewylprvrr`는 되돌리기용으로 남겨 두고, 멈추거나 지우기 전에 묻는다
 - 사진 인식 AI (12/19 사용자 결정, decisions Q18): **Gemini API 무료 등급**은 냉장고·생재료 사진 인식과, 12/20부터 영수증·주문내역에서 휴대폰이 읽고 가린 **글자**에서 품목 찾기에만 쓴다(첫 후보 `gemini-3.5-flash-lite`). 영수증 글자 읽기는 휴대폰 안 `tesseract.js`. 열쇠 `GEMINI_API_KEY`는 서버만. 편지 등 다른 AI는 Claude 그대로
 
 ### 기본 규칙
