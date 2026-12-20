@@ -9,7 +9,7 @@ import { AddPicker, type Candidate } from "./add-picker";
 
 // 재료 담기 (S9b, docs/19 A): 검색 · 자주 넣은 재료 · 그대로 담기.
 // 후보는 우리 집이 넣은 재료 이름만 쓴다. 레시피 DB가 들어오면 그 재료 이름을 더한다 (Q37 12/15).
-// 다른 집 기록으로 순위를 만들지 않는다. 사진으로 담기 카드는 냉장고 재료 사진(S10b)으로 간다
+// 다른 집 기록으로 순위를 만들지 않는다. 사진으로 담기 카드는 재료 사진(S10b) · 영수증(S10a)으로 간다
 export default function AddIngredientPage() {
   return (
     <Page>
@@ -26,7 +26,7 @@ export default function AddIngredientPage() {
         <Camera aria-hidden size={24} className="shrink-0 text-coral" />
         <span className="flex flex-1 flex-col">
           <span className="text-lg font-semibold">사진으로 담기</span>
-          <span className="text-sm text-muted">장 본 재료를 찍으면 이름을 찾아 드려요</span>
+          <span className="text-sm text-muted">재료 사진 · 영수증 · 주문내역에서 이름을 찾아 드려요</span>
         </span>
         <ChevronRight aria-hidden size={20} className="text-faint" />
       </Link>

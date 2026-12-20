@@ -4,7 +4,8 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
-import { readIngredientPhoto, reencodePhoto } from "@/lib/photo-ai";
+import { readIngredientPhoto, readReceiptText, reencodePhoto } from "@/lib/photo-ai";
+import { maskReceiptText } from "@/lib/receipt-text";
 import {
   INGREDIENT_NAME_MAX,
   INGREDIENT_QUANTITY_MAX,
@@ -26,6 +27,23 @@ export async function setPhotoConsent(on: boolean): Promise<{ ok: boolean }> {
 export async function agreePhotoConsent() {
   const res = await setPhotoConsent(true);
   if (res.ok) redirect("/ingredients/photo");
+}
+
+// 영수증 글자 인식 동의 (S10a, 12/20). 재료 사진 동의와 따로, 사람마다
+export async function setReceiptConsent(on: boolean): Promise<{ ok: boolean }> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_receipt_consent", { p_on: on });
+  if (error) return { ok: false };
+  refresh();
+  return { ok: true };
+}
+
+export async function agreeReceiptConsent() {
+  const res = await setReceiptConsent(true);
+  if (res.ok) redirect("/ingredients/photo?kind=receipt");
 }
 
 export type ScanState =
@@ -78,7 +96,7 @@ export async function scanPhoto(_prev: ScanState, formData: FormData): Promise<S
     p_items: items,
   });
 
-  await logScan(supabase, read.status === "ok" ? (items.length ? "ok" : "none") : read.status, items.length);
+  await logScan(supabase, "food", read.status === "ok" ? (items.length ? "ok" : "none") : read.status, items.length);
 
   if (read.status === "limit") return { status: "limit", at: Date.now() };
   if (!found) return { status: "failed", at: Date.now() };
@@ -87,13 +105,83 @@ export async function scanPhoto(_prev: ScanState, formData: FormData): Promise<S
 
 async function logScan(
   supabase: Awaited<ReturnType<typeof createClient>>,
+  kind: string,
   result: string,
   found: number,
 ) {
   await supabase.rpc("log_event", {
     event_name: "photo_scanned",
-    event_props: { kind: "food", result, found },
+    event_props: { kind, result, found },
   });
+}
+
+// 영수증 · 주문내역 한 장 (S10a, 12/20 사용자 결정 Q18): 사진은 Gemini로 보내지 않는다.
+// 휴대폰이 읽고 가린 글자를 서버가 한 번 더 가린 뒤 글자만 Gemini로 → 후보만 남김. 사진은 다시 저장해(사진 정보 지움)
+// 우리 비공개 저장소에만 둔다 (Q18 사진 저장). 냉장고는 건드리지 않는다
+export async function scanReceipt(_prev: ScanState, formData: FormData): Promise<ScanState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const file = formData.get("photo");
+  if (!(file instanceof File) || file.size === 0) {
+    return { status: "error", message: "사진을 골라 주세요.", at: Date.now() };
+  }
+  if (file.size > MAX_UPLOAD || !file.type.startsWith("image/")) {
+    return { status: "error", message: "이 사진은 읽을 수 없어요. 다른 사진을 골라 주세요.", at: Date.now() };
+  }
+  // 휴대폰이 이미 가렸지만 서버도 같은 규칙으로 한 번 더 (가린 뒤 남은 글자만 보낸다)
+  const lines = maskReceiptText(String(formData.get("text") ?? "").slice(0, 20_000));
+
+  let jpeg: Buffer;
+  try {
+    jpeg = await reencodePhoto(await file.arrayBuffer());
+  } catch {
+    return { status: "error", message: "이 사진은 읽을 수 없어요. 다른 사진을 골라 주세요.", at: Date.now() };
+  }
+
+  const supabase = await createClient();
+  // 동의를 먼저 본다: 동의 전에는 글자를 Gemini로 보내지 않는다 (start_photo_scan도 한 번 더 막는다)
+  const { data: me } = await supabase
+    .from("members")
+    .select("receipt_ai_consent_at")
+    .eq("user_id", user.id)
+    .single<{ receipt_ai_consent_at: string | null }>();
+  if (!me?.receipt_ai_consent_at) redirect("/ingredients/photo?kind=receipt");
+
+  const read = await readReceiptText(lines);
+  if (read.status === "limit") {
+    await logScan(supabase, "receipt", "limit", 0);
+    return { status: "limit", at: Date.now() };
+  }
+  const kind = read.status === "ok" ? read.kind : "receipt";
+  const items = read.status === "ok" ? read.items : [];
+
+  const { data: scan, error: startError } = await supabase
+    .rpc("start_photo_scan", { p_kind: kind })
+    .single<{ id: string; photo_path: string }>();
+  if (startError || !scan) {
+    if (startError?.message.includes("receipt_consent_required")) redirect("/ingredients/photo?kind=receipt");
+    return { status: "error", message: "잠시 후 다시 해 주세요.", at: Date.now() };
+  }
+
+  const { error: uploadError } = await supabase.storage
+    .from("photo-scans")
+    .upload(scan.photo_path, jpeg, { contentType: "image/jpeg", upsert: false });
+  const { data: found } = await supabase.rpc("finish_photo_scan", {
+    p_scan: scan.id,
+    p_items: uploadError ? [] : items,
+  });
+
+  await logScan(
+    supabase,
+    kind,
+    uploadError || read.status === "error" ? "error" : items.length ? "ok" : "none",
+    uploadError ? 0 : items.length,
+  );
+
+  if (!found) return { status: "failed", at: Date.now() };
+  redirect(`/ingredients/photo/${scan.id}`);
 }
 
 export type SaveScanState = { status: "idle" } | { status: "error"; message: string };
@@ -150,10 +238,20 @@ export async function savePhotoScan(
     return { status: "error", message: "저장하지 못했어요. 잠시 후 다시 눌러 주세요." };
   }
 
-  // 사람이 끄거나 고친 품목 수 (Q13)
+  // 사람이 끄거나 고친 품목 수 (Q13). 종류는 스캔 줄에서 (같은 집만 보임)
+  const { data: scanRow } = await supabase
+    .from("photo_scans")
+    .select("kind")
+    .eq("id", scanId)
+    .maybeSingle<{ kind: string }>();
   await supabase.rpc("log_event", {
     event_name: "photo_saved",
-    event_props: { kind: "food", saved: data.saved, unchecked: data.unchecked, edited: data.edited },
+    event_props: {
+      kind: scanRow?.kind ?? "food",
+      saved: data.saved,
+      unchecked: data.unchecked,
+      edited: data.edited,
+    },
   });
 
   refresh();

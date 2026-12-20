@@ -54,7 +54,7 @@ async function SettingsContent() {
         .single(),
       supabase
         .from("members")
-        .select("user_id, display_name, joined_at, photo_ai_consent_at")
+        .select("user_id, display_name, joined_at, photo_ai_consent_at, receipt_ai_consent_at")
         .eq("household_id", member.household_id)
         .order("joined_at"),
       // 첫 화면과 같은 아이 목록 (S38 서버: 새 기능 없음)
@@ -162,6 +162,12 @@ async function SettingsContent() {
           <PhotoSetting
             initial={Boolean(
               (members ?? []).find((m) => m.user_id === user.id)?.photo_ai_consent_at,
+            )}
+          />
+          <PhotoSetting
+            kind="receipt"
+            initial={Boolean(
+              (members ?? []).find((m) => m.user_id === user.id)?.receipt_ai_consent_at,
             )}
           />
         </ul>

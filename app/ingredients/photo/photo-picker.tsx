@@ -5,9 +5,7 @@ import Link from "next/link";
 import { Camera, ImageIcon, Loader2 } from "lucide-react";
 import { Card, ErrorText, buttonClass } from "@/components/ui";
 import { scanPhoto, type ScanState } from "./actions";
-
-// 긴 변 1,568px (서버도 같은 크기로 다시 저장한다)
-const MAX_SIDE = 1568;
+import { shrink } from "./shrink";
 
 // 안내 · 고르기 · 읽는 중 · 실패 · Gemini가 막힘 (S10b). 성공하면 서버가 확인 화면으로 보낸다
 export function PhotoPicker() {
@@ -126,24 +124,4 @@ export function PhotoPicker() {
       </Link>
     </>
   );
-}
-
-// 휴대폰에서 먼저 줄여 보낸다 (올리는 시간 줄이기). 못 줄이면 5MB 이하 원본을 그대로 보낸다. 서버가 다시 저장해 사진 정보를 지운다
-async function shrink(file: File): Promise<Blob | null> {
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", 0.9),
-    );
-    if (blob) return blob;
-  } catch {
-    // 아래로
-  }
-  return file.size <= 5 * 1024 * 1024 ? file : null;
 }

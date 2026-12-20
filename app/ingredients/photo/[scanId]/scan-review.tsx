@@ -34,7 +34,7 @@ export function ScanReview({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={photoUrl}
-          alt="방금 찍은 재료 사진"
+          alt="방금 고른 사진"
           className="max-h-56 w-full rounded-card bg-soft object-contain"
         />
       )}
