@@ -1,6 +1,7 @@
 import "server-only";
 import { sendNotification, setVapidDetails, WebPushError, type PushSubscription } from "web-push";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { PushKind } from "@/lib/push-kinds";
 
 // 웹 푸시 보내기 (S6). 개인 키(VAPID_PRIVATE_KEY)는 서버에만 있다.
@@ -19,12 +20,15 @@ function configure() {
 }
 
 export type PushMessage = { body: string; url?: string; tag?: string };
-type Target = { endpoint: string; p256dh: string; auth: string };
+export type PushTarget = { endpoint: string; p256dh: string; auth: string };
 
-// 여러 구독에 보낸다. 없어진 구독(404·410)은 지운다. 보낸 수를 돌려준다
-async function sendAll(targets: Target[], message: PushMessage) {
+// 여러 구독에 보낸다. 없어진 구독(404·410)은 removeGone으로 지운다. 보낸 수를 돌려준다
+async function sendAll(
+  targets: PushTarget[],
+  message: PushMessage,
+  removeGone: (endpoint: string) => PromiseLike<unknown>,
+) {
   if (!configure() || targets.length === 0) return 0;
-  const supabase = await createClient();
   const payload = JSON.stringify({ title: "울면출동", ...message });
 
   const results = await Promise.allSettled(
@@ -47,7 +51,7 @@ async function sendAll(targets: Target[], message: PushMessage) {
       }
       const error = result.reason;
       if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410)) {
-        await supabase.rpc("remove_push_subscription", { p_endpoint: targets[i].endpoint });
+        await removeGone(targets[i].endpoint);
       } else {
         console.error("[push] 보내기 실패", error instanceof WebPushError ? error.statusCode : error);
       }
@@ -79,7 +83,9 @@ export async function notifyHousehold(
   if (member?.household_id !== householdId) return 0;
 
   const { data: targets } = await supabase.rpc("household_push_targets", { p_kind: kind });
-  return sendAll(targets ?? [], message);
+  return sendAll(targets ?? [], message, (endpoint) =>
+    supabase.rpc("remove_push_subscription", { p_endpoint: endpoint }),
+  );
 }
 
 // 나에게 보내기: 내 모든 기기 구독
@@ -88,5 +94,18 @@ export async function notifyMe(message: PushMessage) {
   const { data: targets } = await supabase
     .from("push_subscriptions")
     .select("endpoint, p256dh, auth");
-  return sendAll(targets ?? [], message);
+  return sendAll(targets ?? [], message, (endpoint) =>
+    supabase.rpc("remove_push_subscription", { p_endpoint: endpoint }),
+  );
+}
+
+// 서버가 혼자 보내기 (S9e 아침 재료 기한 알림처럼 기록한 사람이 없을 때, 12/20 사용자 결정)
+// - 받는 기기는 부르는 쪽이 서버 전용 DB 함수로 고른다(알림을 켠 사람만)
+// - 비밀 키 연결은 server-only. 없어진 구독도 비밀 키로 지운다
+export async function notifyFromServer(targets: PushTarget[], message: PushMessage) {
+  const admin = createAdminClient();
+  if (!admin) return 0;
+  return sendAll(targets, message, (endpoint) =>
+    admin.from("push_subscriptions").delete().eq("endpoint", endpoint),
+  );
 }

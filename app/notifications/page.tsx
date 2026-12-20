@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/household";
 import { Loading, Page, PageTitle, TextLink } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
-import { isPushKind } from "@/lib/push-kinds";
+import { PUSH_KINDS, defaultOn } from "@/lib/push-kinds";
 import { PushSettings } from "./push-settings";
 import { KindPrefs } from "./kind-prefs";
 
@@ -26,14 +26,15 @@ async function NotificationsContent() {
   const { user, member } = await getCurrentMember();
   if (!user) redirect("/login");
   if (!member) redirect("/start");
-  // 끈 종류만 줄이 있다(줄이 없으면 켜짐)
+  // 줄이 없으면 종류의 기본값(기록 알림은 켜짐, 재료 기한은 꺼짐)
   const supabase = await createClient();
-  const { data: prefs } = await supabase.from("push_prefs").select("kind, enabled").eq("enabled", false);
-  const off = (prefs ?? []).map((p) => p.kind).filter(isPushKind);
+  const { data: prefs } = await supabase.from("push_prefs").select("kind, enabled");
+  const saved = new Map((prefs ?? []).map((p) => [p.kind, p.enabled as boolean]));
+  const on = PUSH_KINDS.map((k) => k.kind).filter((kind) => saved.get(kind) ?? defaultOn(kind));
   return (
     <>
       <PushSettings publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""} />
-      <KindPrefs off={off} />
+      <KindPrefs on={on} />
     </>
   );
 }
