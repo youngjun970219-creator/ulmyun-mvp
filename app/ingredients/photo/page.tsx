@@ -7,6 +7,7 @@ import { Card, Loading, Page, PageTitle, TextLink, buttonClass } from "@/compone
 import { agreePhotoConsent, agreeReceiptConsent } from "./actions";
 import { PhotoPicker } from "./photo-picker";
 import { ReceiptPicker } from "./receipt-picker";
+import { KindTabs } from "./kind-tabs";
 
 // 사진으로 담기 (docs/19 C, Q14 · Q18)
 // - 재료 사진(S10b, 기본): 사진을 Gemini로 보낸다
@@ -46,56 +47,29 @@ async function PhotoContent({ searchParams }: { searchParams: Promise<{ kind?: s
     .eq("user_id", user.id)
     .single<{ photo_ai_consent_at: string | null; receipt_ai_consent_at: string | null }>();
 
-  const agreed = kind === "food" ? data?.photo_ai_consent_at : data?.receipt_ai_consent_at;
-
-  return (
+  // 두 칸을 함께 만들어 두고 휴대폰에서 바로 바꾼다 (kind-tabs.tsx)
+  const food = data?.photo_ai_consent_at ? (
     <>
-      <KindTabs kind={kind} />
-      {!agreed ? (
-        kind === "food" ? (
-          <FoodConsent />
-        ) : (
-          <ReceiptConsent />
-        )
-      ) : kind === "food" ? (
-        <>
-          <PageTitle sub="찍은 사진에서 재료를 찾아 드려요. 넣기 전에 꼭 확인해요.">
-            장 본 재료를 사진으로 담아요
-          </PageTitle>
-          <PhotoPicker />
-        </>
-      ) : (
-        <>
-          <PageTitle sub="영수증 · 주문내역에서 산 품목을 찾아 드려요. 넣기 전에 꼭 확인해요.">
-            영수증으로 담아요
-          </PageTitle>
-          <ReceiptPicker />
-        </>
-      )}
+      <PageTitle sub="찍은 사진에서 재료를 찾아 드려요. 넣기 전에 꼭 확인해요.">
+        장 본 재료를 사진으로 담아요
+      </PageTitle>
+      <PhotoPicker />
     </>
+  ) : (
+    <FoodConsent />
   );
-}
+  const receipt = data?.receipt_ai_consent_at ? (
+    <>
+      <PageTitle sub="영수증 · 주문내역에서 산 품목을 찾아 드려요. 넣기 전에 꼭 확인해요.">
+        영수증으로 담아요
+      </PageTitle>
+      <ReceiptPicker />
+    </>
+  ) : (
+    <ReceiptConsent />
+  );
 
-// 무엇을 찍는지 고르기 (S10a [가정]: 영수증은 휴대폰에서 글자를 먼저 읽어야 해서 찍기 전에 고른다)
-function KindTabs({ kind }: { kind: Kind }) {
-  const tab = (k: Kind, href: string, label: string) => (
-    <Link
-      href={href}
-      replace
-      aria-current={kind === k ? "page" : undefined}
-      className={`flex min-h-12 flex-1 items-center justify-center rounded-full text-base font-semibold ${
-        kind === k ? "bg-card text-ink shadow-sm" : "text-muted"
-      }`}
-    >
-      {label}
-    </Link>
-  );
-  return (
-    <nav aria-label="찍을 것 고르기" className="flex gap-1 rounded-full bg-soft p-1">
-      {tab("food", "/ingredients/photo", "재료 사진")}
-      {tab("receipt", "/ingredients/photo?kind=receipt", "영수증 · 주문내역")}
-    </nav>
-  );
+  return <KindTabs initial={kind} food={food} receipt={receipt} />;
 }
 
 // 재료 사진 처음 한 번 동의 화면 (slices S10b 문구 그대로)
