@@ -3,6 +3,7 @@
 import { getCurrentMember } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { notifyMe } from "@/lib/push";
+import { isPushKind } from "@/lib/push-kinds";
 
 type SubscriptionJson = {
   endpoint?: string;
@@ -52,5 +53,24 @@ export async function removePushSubscription(endpoint: string) {
   if (error) return { ok: false };
 
   await supabase.rpc("log_event", { event_name: "push_disabled", event_props: {} });
+  return { ok: true };
+}
+
+// 알림 종류 켜기/끄기 (S7). 내 설정만 바꾼다(RLS). 끈 사람 수를 세려고 push_pref_changed를 남긴다
+export async function setPushPref(kind: string, enabled: boolean) {
+  const { user, member } = await getCurrentMember();
+  if (!user || !member) return { ok: false };
+  if (!isPushKind(kind) || typeof enabled !== "boolean") return { ok: false };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("push_prefs")
+    .upsert(
+      { user_id: user.id, kind, enabled, updated_at: new Date().toISOString() },
+      { onConflict: "user_id,kind" },
+    );
+  if (error) return { ok: false };
+
+  await supabase.rpc("log_event", { event_name: "push_pref_changed", event_props: { kind, enabled } });
   return { ok: true };
 }

@@ -71,7 +71,7 @@ export async function savePreparedFood(
 
   // 사실만 알린다 (지킬 것 3). 알림이 실패해도 저장은 그대로 둔다
   try {
-    await notifyHousehold(member.household_id, user.id, {
+    await notifyHousehold(member.household_id, user.id, "food_prepared", {
       body: `${withSubject(member.display_name)} ${name} ${count}개를 만들어 뒀어요`,
       url: "/foods",
       tag: `food-${data.id}`,

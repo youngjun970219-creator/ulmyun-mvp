@@ -59,7 +59,7 @@ export async function afterFeedSaved(input: {
     const child = kids?.find((k) => k.id === input.childId);
     const toChild = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)}에게 ` : "";
     const what = input.menu ?? KIND_WORD[input.kind];
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, "puree_meal", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.fedAt)}에 ${toChild}${withObject(what)} 먹였어요`,
       url: "/",
       tag: `record-${input.recordId}`,
@@ -124,7 +124,7 @@ export async function afterTimerStarted(input: {
 
   // "엄마가 14:00에 하윤이에게 모유 수유를 시작했어요" / "아빠가 15:10에 분유를 시작했어요"
   try {
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, input.kind, {
       body: `${withSubject(input.displayName)} ${koreaTime(input.startedAt)}에 ${await toChildWord(input.childId)}${withObject(TIMER_WORD[input.kind])} 시작했어요`,
       url: "/",
       tag: `timer-${input.recordId}`,
@@ -174,7 +174,7 @@ export async function afterTimerEnded(input: {
       input.kind === "formula"
         ? `${withSubject(input.displayName)} ${toChild}${input.ml ? `분유 ${input.ml}ml를` : "분유를"} 먹였어요 ${range}`
         : `${withSubject(input.displayName)} ${toChild}${withObject(TIMER_WORD[input.kind])} 끝냈어요 ${range}`;
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, input.kind, {
       body,
       url: "/",
       tag: `timer-end-${input.recordId}`,
@@ -223,7 +223,7 @@ export async function afterFinishedFeedSaved(input: {
       input.kind === "formula"
         ? `${input.ml ? `분유 ${input.ml}ml를` : "분유를"} 먹였어요`
         : "모유 수유를 했어요";
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, input.kind, {
       body: `${withSubject(input.displayName)} ${range}에 ${toChild}${what}`,
       url: "/",
       tag: `record-${input.recordId}`,
@@ -271,7 +271,7 @@ export async function afterDiaperSaved(input: {
     const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
     const child = kids?.find((k) => k.id === input.childId);
     const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, "diaper", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}기저귀를 갈았어요 (${DIAPER_WORD[input.type]})`,
       url: "/",
       tag: `record-${input.recordId}`,
@@ -320,7 +320,7 @@ export async function afterMedicineSaved(input: {
     const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
     const child = kids?.find((k) => k.id === input.childId);
     const toWhom = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)}에게 ` : "";
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, "medicine", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${toWhom}${input.label}${input.objectParticle} 먹였어요`,
       url: "/",
       tag: `record-${input.recordId}`,
@@ -365,7 +365,7 @@ export async function afterSleepStarted(input: {
     event_props: { record_id: input.recordId, kind: "sleep", delay_min: delay },
   });
   try {
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, "sleep", {
       body: `${await childSubject(input.childId)} ${koreaTime(input.startedAt)}에 잠들었어요 (${input.displayName})`,
       url: "/",
       tag: `sleep-${input.recordId}`,
@@ -397,7 +397,7 @@ export async function afterSleepEnded(input: {
     },
   });
   try {
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, "sleep", {
       body: `${await childSubject(input.childId)} ${koreaTime(input.endedAt)}에 깼어요 (${input.displayName})`,
       url: "/",
       tag: `sleep-end-${input.recordId}`,
@@ -452,7 +452,7 @@ export async function afterActivitySaved(input: {
     const name = callingName(child?.nickname ?? "아이");
     const sentence = (ACTIVITY_SENTENCE[input.type] ?? ACTIVITY_SENTENCE.other)(name);
     const minutes = input.minutes ? ` (${input.minutes}분)` : "";
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, "activity", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${sentence}${minutes}`,
       url: "/",
       tag: `record-${input.recordId}`,
@@ -491,7 +491,7 @@ export async function afterNoteSaved(input: {
     const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
     const child = kids?.find((k) => k.id === input.childId);
     const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, "note", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}노트를 남겼어요`,
       url: "/",
       tag: `record-${input.recordId}`,
@@ -535,7 +535,7 @@ export async function afterGrowthSaved(input: {
     const child = kids?.find((k) => k.id === input.childId);
     const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
     const what = input.measured.map((m) => GROWTH_WORD[m]).join("·");
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, "growth", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}${withObject(what)} 쟀어요`,
       url: "/",
       tag: `record-${input.recordId}`,
@@ -572,7 +572,7 @@ export async function afterTemperatureSaved(input: {
     const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
     const child = kids?.find((k) => k.id === input.childId);
     const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
-    await notifyHousehold(input.householdId, input.userId, {
+    await notifyHousehold(input.householdId, input.userId, "temperature", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}체온을 쟀어요 (${input.celsius.toFixed(1)}℃)`,
       url: "/",
       tag: `record-${input.recordId}`,

@@ -1,6 +1,7 @@
 import "server-only";
 import { sendNotification, setVapidDetails, WebPushError, type PushSubscription } from "web-push";
 import { createClient } from "@/lib/supabase/server";
+import type { PushKind } from "@/lib/push-kinds";
 
 // 웹 푸시 보내기 (S6). 개인 키(VAPID_PRIVATE_KEY)는 서버에만 있다.
 // 연락처(subject)에는 개인 이메일 대신 서비스 주소를 쓴다.
@@ -58,9 +59,11 @@ async function sendAll(targets: Target[], message: PushMessage) {
 // 공통 함수: 지금 로그인한 사람(기록을 남긴 사람)을 뺀 같은 집 구성원 모두에게 보낸다 (Q10)
 // 뒤 슬라이스(기록 저장)가 쓴다. 알림이 실패해도 기록 저장은 그대로 둔다.
 // householdId·exceptUserId는 호출하는 쪽 확인용이고, 실제 대상은 DB 함수가 로그인한 사람 기준으로 고른다
+// kind (S7): 그 종류를 끈 사람은 DB 함수가 뺀다
 export async function notifyHousehold(
   householdId: string,
   exceptUserId: string,
+  kind: PushKind,
   message: PushMessage,
 ) {
   const supabase = await createClient();
@@ -75,7 +78,7 @@ export async function notifyHousehold(
     .maybeSingle();
   if (member?.household_id !== householdId) return 0;
 
-  const { data: targets } = await supabase.rpc("household_push_targets");
+  const { data: targets } = await supabase.rpc("household_push_targets", { p_kind: kind });
   return sendAll(targets ?? [], message);
 }
 

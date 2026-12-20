@@ -57,6 +57,7 @@
 | S10a 영수증·주문내역으로 담기 (휴대폰이 읽고 가린 글자만 Gemini) | `slice/S10a` | b55c9ae | `20261220010000_s10a_receipt_text` (되돌리기: 영수증·주문내역 스캔 사진을 저장소에서 먼저 지운 뒤 파일 끝 주석 SQL로 스캔 줄·동의 함수·동의 칸을 지우고 `start_photo_scan`을 S10b 고치기 정의로 다시 실행) | `git revert b55c9ae` 뒤 위 SQL로 되돌린다. 영수증 탭·설정 칸만 사라지고, 냉장고에 넣은 재료는 그대로 남는다 |
 | S10a 고치기: 재료 사진 · 영수증 칸이 바로 바뀌게 (12/20) | (`slice/S10a` 뒤) | b9e5801 | 없음 | `git revert b9e5801`. 칸은 다시 서버를 거쳐 바뀐다 |
 | 서울 이사: DB·서버를 한국으로 (12/20) | (표식 없음) | 8e9b9ac | 새 마이그레이션 없음. 서울 프로젝트 `cmxazwatznalyrxnlcrh`에 지금까지의 마이그레이션을 모두 적용(DB 기록에는 `s10b_no_daily_limit`·`s26_edit_feed_definer`가 앞 항목에 합쳐져 따로 없고, 옛 DB에만 있던 새 표 RLS 자동 켜기를 `seoul_rls_auto_enable`로 더함). 데이터·로그인 계정·사진 10장 복사 후 표별 줄 수·내용 지문 같음 확인 | 되돌리기: Vercel `NEXT_PUBLIC_SUPABASE_URL`·`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`·`SUPABASE_SECRET_KEY`를 옛 시드니 값(`.env.local`의 `# OLD_` 줄)으로 돌리고 `git revert` 뒤 다시 배포. 이사 뒤 서울에 새로 쌓인 기록은 옛 DB에 없으니 되돌릴 때 따로 옮긴다 |
+| S7 알림 종류별 끄기 | `slice/S7` | (이 커밋) | `20261220020000_s7_push_prefs`, `20261220030000_s7_drop_old_targets` (되돌리기: 앞 파일 끝 주석. 옛 함수를 먼저 다시 만든 뒤 코드를 되돌리고, 그다음 새 함수 · 표를 지운다) | `git revert` 뒤 위 SQL. 끈 종류 설정만 사라지고(모두 다시 켜짐) 기록은 그대로다 |
 
 ## DB 되돌리기 확인
 
