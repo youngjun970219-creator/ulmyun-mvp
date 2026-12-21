@@ -8,6 +8,7 @@ import { getCurrentMember } from "@/lib/household";
 import { allergyText } from "@/lib/allergens";
 import { daysTogether, shortAgeText } from "@/lib/age";
 import { latestAnniversary } from "@/lib/anniversary";
+import { PATTERN_RECORD_KINDS, toPatternItems, type PatternRow } from "@/lib/today-pattern";
 import { getChildrenStatus } from "@/lib/child-status";
 import { koreaDayStartIso, todayInKorea } from "@/lib/korea-date";
 import { callingName } from "@/lib/names";
@@ -20,6 +21,7 @@ import { HomeOpened } from "./home-opened";
 import { childPhotoUrl } from "@/lib/child-photo";
 import { madeOnText } from "@/lib/prepared-foods";
 import { FedButton } from "./fed-button";
+import { TodayPattern } from "./today-pattern";
 import { getHomeSignals } from "@/lib/home-signals";
 import type { CareSignal } from "@/lib/care-signals";
 import { CareSignalCard } from "@/components/care-signal-card";
@@ -44,6 +46,14 @@ const headerDate = new Intl.DateTimeFormat("ko-KR", {
   month: "long",
   day: "numeric",
   weekday: "long",
+});
+
+// 오늘 패턴 가운데 "12월 21일 (월)"
+const patternDate = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "long",
+  day: "numeric",
+  weekday: "short",
 });
 
 function TodayHeader({ today }: { today: string }) {
@@ -129,7 +139,36 @@ async function HomeContent() {
     children.map((c) => c.id),
   );
   // 진료 신호 (S30d): 지난 24시간 기록으로 계산. 아이 카드 위에 보인다
-  const signals = await getHomeSignals(member.household_id, children, serverNow);
+  // 오늘 패턴 (S31a): 어제 0시 이후 시작한 기록(자정을 넘어 오늘까지 이어진 것 포함) + 남긴 사람 이름
+  const dayStartIso = koreaDayStartIso(today);
+  const yesterdayStartIso = new Date(new Date(dayStartIso).getTime() - 86400000).toISOString();
+  const [signals, { data: patternRows }, { data: memberRows }] = await Promise.all([
+    getHomeSignals(member.household_id, children, serverNow),
+    supabase
+      .from("records")
+      .select("id, child_id, kind, started_at, ended_at, menu, memo, detail, created_by")
+      .eq("household_id", member.household_id)
+      .in("child_id", children.map((c) => c.id))
+      .in("kind", PATTERN_RECORD_KINDS)
+      .is("deleted_at", null)
+      .gte("started_at", yesterdayStartIso)
+      .order("started_at")
+      .returns<PatternRow[]>(),
+    supabase
+      .from("members")
+      .select("user_id, display_name")
+      .eq("household_id", member.household_id)
+      .returns<{ user_id: string; display_name: string }[]>(),
+  ]);
+  const names = new Map((memberRows ?? []).map((m) => [m.user_id, m.display_name]));
+  const nameOf = (id: string) => names.get(id) ?? "";
+  const patternOf = (childId: string) =>
+    toPatternItems(
+      (patternRows ?? []).filter((r) => r.child_id === childId),
+      dayStartIso,
+      nameOf,
+      member.health_consent,
+    );
 
   return (
     <>
@@ -154,6 +193,16 @@ async function HomeContent() {
               foods={foodRows}
               healthConsent={member.health_consent}
               signals={signals[c.id] ?? []}
+              pattern={
+                <TodayPattern
+                  dateLine={patternDate.format(new Date(`${today}T12:00:00+09:00`))}
+                  ageLine={[daysTogether(c.birth_date, today) && `D+${daysTogether(c.birth_date, today)}`, shortAgeText(c.birth_date, today)].filter(Boolean).join(" · ")}
+                  items={patternOf(c.id)}
+                  serverNow={serverNow}
+                  dayStartMs={new Date(dayStartIso).getTime()}
+                  healthConsent={member.health_consent}
+                />
+              }
             />,
           ]),
         )}
@@ -198,9 +247,11 @@ function ChildPanel({
   foods,
   healthConsent,
   signals,
+  pattern,
 }: {
   healthConsent: boolean;
   signals: CareSignal[];
+  pattern: React.ReactNode;
   child: HomeChild;
   today: string;
   status: Parameters<typeof ChildCard>[0]["status"];
@@ -246,6 +297,7 @@ function ChildPanel({
     </Link>
     <PreparedFoodsCard foods={foods} child={child} />
     <AnniversaryCard birthDate={child.birth_date} today={today} />
+    {pattern}
     </>
   );
 }

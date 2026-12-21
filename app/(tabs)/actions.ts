@@ -52,6 +52,15 @@ export async function logHomeOpened(children: number, foods: number) {
   });
 }
 
+// 홈 "오늘 패턴" 요약 칸을 눌렀을 때 (S31a, 이벤트 pattern_opened)
+export async function logPatternOpened(kind: "sleep" | "feed" | "diaper") {
+  if (!["sleep", "feed", "diaper"].includes(kind)) return;
+  const { user, member } = await getCurrentMember();
+  if (!user || !member) return;
+  const supabase = await createClient();
+  await supabase.rpc("log_event", { event_name: "pattern_opened", event_props: { kind } });
+}
+
 export type FedState =
   | { status: "idle" }
   | { status: "ok"; name: string; at: number }
