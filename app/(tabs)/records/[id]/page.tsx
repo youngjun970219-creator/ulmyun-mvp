@@ -19,22 +19,38 @@ import { DeleteRecord, EditRecordForm } from "./forms";
 
 // 기록 고치기 · 지우기 (S26, Q11): 같은 집 누구나, 언제든. 남이 남긴 것도 고친다. 알림 없음.
 // 먹이기는 기록하기 시트의 고치기 모드(S42)로 열고, 그 밖의 종류는 여기서 모든 칸을 고친다(12/15 사용자 결정)
-export default function RecordPage({ params }: { params: Promise<{ id: string }> }) {
+type SearchParams = Promise<{ from?: string }>;
+
+export default function RecordPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: SearchParams;
+}) {
   return (
     <Page>
       <Suspense fallback={<Loading />}>
-        <RecordContent params={params} />
+        <RecordContent params={params} searchParams={searchParams} />
       </Suspense>
     </Page>
   );
 }
 
-async function RecordContent({ params }: { params: Promise<{ id: string }> }) {
+async function RecordContent({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: SearchParams;
+}) {
   const { user, member } = await getCurrentMember();
   if (!user) redirect("/login");
   if (!member) redirect("/start");
 
   const { id } = await params;
+  // 홈 오늘 패턴 칩에서 열었으면(S31b) 돌아갈 곳이 홈
+  const fromHome = (await searchParams).from === "home";
   const supabase = await createClient();
   const { data: r } = /^[0-9a-f-]{36}$/.test(id)
     ? await supabase
@@ -70,13 +86,15 @@ async function RecordContent({ params }: { params: Promise<{ id: string }> }) {
   const nameOf = new Map((members ?? []).map((m) => [m.user_id, m.display_name]));
   const by = r.created_by === user.id ? "내가" : withSubject(nameOf.get(r.created_by) ?? "구성원");
   const editedBy = r.edited_by ? (r.edited_by === user.id ? "내가" : withSubject(nameOf.get(r.edited_by) ?? "구성원")) : null;
-  const back = `/today?${r.child_id ? `child=${r.child_id}&` : ""}date=${koreaDayOfIso(r.started_at)}`;
+  const back = fromHome
+    ? "/"
+    : `/today?${r.child_id ? `child=${r.child_id}&` : ""}date=${koreaDayOfIso(r.started_at)}`;
   const isFeed = FEED_KINDS.includes(r.kind);
 
   return (
     <>
       <TextLink href={back} className="-ml-2 self-start no-underline">
-        ← 그날 기록
+        {fromHome ? "← 홈" : "← 그날 기록"}
       </TextLink>
       <PageTitle sub={`${kid?.nickname ? `${kid.nickname} · ` : ""}${recordTimeText(r)}`}>
         {recordSummary(r)}
@@ -91,6 +109,7 @@ async function RecordContent({ params }: { params: Promise<{ id: string }> }) {
         </Link>
       ) : r.kind === "pump" ? null : (
         <EditRecordForm
+          backHome={fromHome}
           record={{
             id: r.id,
             kind: r.kind,
@@ -104,7 +123,7 @@ async function RecordContent({ params }: { params: Promise<{ id: string }> }) {
         />
       )}
 
-      <DeleteRecord id={r.id} />
+      <DeleteRecord id={r.id} backHome={fromHome} />
     </>
   );
 }

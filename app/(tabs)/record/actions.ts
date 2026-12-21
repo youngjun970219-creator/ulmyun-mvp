@@ -1073,6 +1073,8 @@ export async function editRecord(
     event_name: "record_edited",
     event_props: { record_id: recordId, kind: saved.kind, from: "record_page" },
   });
+  // 홈 오늘 패턴 칩에서 왔으면 홈으로 (S31b)
+  if (formData.get("back") === "home") redirect("/");
   redirect(todayPath(saved.child_id, start.date.toISOString()));
 }
 
@@ -1101,5 +1103,6 @@ export async function deleteRecord(
     event_name: "record_deleted",
     event_props: { record_id: recordId, kind: gone.kind },
   });
+  if (formData.get("back") === "home") redirect("/");
   redirect(todayPath(gone.child_id, gone.started_at));
 }

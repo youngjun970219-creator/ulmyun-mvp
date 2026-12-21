@@ -33,7 +33,7 @@ export type EditableRecord = {
 const val = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 // 기록 칸 고치기 (S26): 기저귀 · 잠 · 약 · 체온 · 성장 · 활동 · 노트. 저장할 때와 같은 칸, 같은 범위
-export function EditRecordForm({ record }: { record: EditableRecord }) {
+export function EditRecordForm({ record, backHome = false }: { record: EditableRecord; backHome?: boolean }) {
   const [state, action, pending] = useActionState<SimpleFormState, FormData>(editRecord, {
     status: "idle",
   });
@@ -43,6 +43,7 @@ export function EditRecordForm({ record }: { record: EditableRecord }) {
   return (
     <form action={action} className="flex flex-col gap-5">
       <input type="hidden" name="record_id" value={record.id} />
+      {backHome && <input type="hidden" name="back" value="home" />}
       <input type="hidden" name="kind" value={record.kind} />
       <input type="hidden" name="orig_start" value={record.startIso} />
 
@@ -236,7 +237,7 @@ export function EditRecordForm({ record }: { record: EditableRecord }) {
 }
 
 // [지우기] → 확인 한 번 → 지운다 (브라우저 확인 창 대신 화면 안에서 묻는다)
-export function DeleteRecord({ id }: { id: string }) {
+export function DeleteRecord({ id, backHome = false }: { id: string; backHome?: boolean }) {
   const [state, action, pending] = useActionState<SimpleFormState, FormData>(deleteRecord, {
     status: "idle",
   });
@@ -257,6 +258,7 @@ export function DeleteRecord({ id }: { id: string }) {
       </p>
       <form action={action} className="flex gap-2">
         <input type="hidden" name="record_id" value={id} />
+        {backHome && <input type="hidden" name="back" value="home" />}
         <button type="button" onClick={() => setAsking(false)} className={`${buttonClass.secondary} flex-1`}>
           그만두기
         </button>

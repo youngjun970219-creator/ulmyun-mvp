@@ -34,6 +34,8 @@ export type PatternRow = {
 
 export type PatternItem = {
   id: string;
+  /** 기록 종류 (칩을 누르면 먹이기는 시트, 나머지는 기록 화면으로 연다, S31b) */
+  kind: string;
   group: PatternGroup;
   /** 오늘 0시부터 지난 분 (0~1440). 어제 시작한 것은 0 */
   startMin: number;
@@ -42,6 +44,8 @@ export type PatternItem = {
   /** 오늘 시작했는지 (요약 숫자는 오늘 시작한 것만 센다) */
   startedToday: boolean;
   time: string;
+  /** 타임라인 칩 시각 "14:20" (시작 시각, S31b) */
+  clock: string;
   text: string;
   by: string;
   ml: number | null;
@@ -50,6 +54,12 @@ export type PatternItem = {
 };
 
 const MINUTE = 60000;
+const CLOCK = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 
 // rows: 어제 0시 이후 시작한 기록(같은 아이). 오늘 0시 전에 끝난 것은 뺀다
 export function toPatternItems(
@@ -85,11 +95,13 @@ export function toPatternItems(
 
     items.push({
       id: r.id,
+      kind: r.kind,
       group,
       startMin,
       endMin,
       startedToday: start >= dayStart,
       time: recordTimeText(r),
+      clock: CLOCK.format(new Date(r.started_at)),
       text: recordSummary(r),
       by: nameOf(r.created_by),
       ml: r.kind === "formula" ? ml : null,
