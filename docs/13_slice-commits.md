@@ -60,7 +60,7 @@
 | S7 알림 종류별 끄기 | `slice/S7` | 0d8c118 | `20261220020000_s7_push_prefs`, `20261220030000_s7_drop_old_targets` (되돌리기: 앞 파일 끝 주석. 옛 함수를 먼저 다시 만든 뒤 코드를 되돌리고, 그다음 새 함수 · 표를 지운다) | `git revert` 뒤 위 SQL. 끈 종류 설정만 사라지고(모두 다시 켜짐) 기록은 그대로다 |
 | S9e 재료 기한 알림 | `slice/S9e` | 5280f7e | `20261220040000_s9e_expiry_push` (되돌리기: 파일 끝 주석. 함수 · "재료 기한" 설정 줄을 지우고 종류 검사를 S7로) | `git revert` 뒤 위 SQL. vercel.json의 아침 크론도 같이 빠진다. 재료 · 기한은 그대로다 |
 | S58 기념일 카드 | `slice/S58` | ad22e1d | 없음 | `git revert`만 하면 된다. 홈 카드와 `lib/anniversary.ts`만 빠지고 데이터는 그대로다 |
-| S31a 홈 오늘 패턴 원형 | `slice/S31a` | (이 커밋) | 없음 | `git revert`만 하면 된다. 홈 카드 · `lib/today-pattern.ts` · 이벤트 액션만 빠지고 데이터는 그대로다 |
+| S31a 홈 오늘 패턴 원형 | `slice/S31a` | 55e0e3b | 없음 | `git revert`만 하면 된다. 홈 카드 · `lib/today-pattern.ts` · 이벤트 액션만 빠지고 데이터는 그대로다 |
 
 ## DB 되돌리기 확인
 
