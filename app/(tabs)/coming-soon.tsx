@@ -11,15 +11,19 @@ export function ComingSoon({
   icon: Icon,
   title,
   sub,
+  extra,
 }: {
   icon: LucideIcon;
   title: string;
   sub: string;
+  /** 안내 카드 위에 먼저 보일 것 (캘린더의 임시 바로가기, S55a) */
+  extra?: React.ReactNode;
 }) {
   return (
     <Page withTabs>
       <Suspense fallback={<Loading />}>
         <MemberOnly>
+          {extra}
           <Card className="mt-10 items-center gap-4 py-10 text-center">
             <span className="flex size-16 items-center justify-center rounded-full bg-coral-soft text-coral">
               <Icon aria-hidden size={32} strokeWidth={2.2} />

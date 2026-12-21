@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChartPie, ChevronRight } from "lucide-react";
 import { useNow } from "@/lib/use-now";
 import { durationText } from "@/lib/elapsed";
-import type { PatternGroup, PatternItem } from "@/lib/today-pattern";
+import { PATTERN_COLOR, PATTERN_NAME, type PatternGroup, type PatternItem } from "@/lib/today-pattern";
 import { logPatternOpened } from "./actions";
 
 // 홈 "오늘 패턴" 원형 (S31a, docs/11 3-5). 기록된 사실만 그린다. 예측선 · "다음" 없음 (지킬 것 3)
@@ -38,22 +38,8 @@ function editHref(i: PatternItem) {
     : `/records/${i.id}?from=home`;
 }
 
-const NAME: Record<PatternGroup, string> = {
-  sleep: "잠",
-  feed: "수유",
-  meal: "이유식 · 밥",
-  diaper: "기저귀",
-  medicine: "약",
-};
-
-// 종류별 색 [가정]. 경고에 쓰는 빨강은 쓰지 않는다
-const COLOR: Record<PatternGroup, string> = {
-  sleep: "#7b8fd6",
-  feed: "#ee6f57",
-  meal: "#e8a33d",
-  diaper: "#4fb0a5",
-  medicine: "#a27bd0",
-};
+const NAME = PATTERN_NAME;
+const COLOR = PATTERN_COLOR;
 
 const LEGEND_ORDER: PatternGroup[] = [
   "sleep",

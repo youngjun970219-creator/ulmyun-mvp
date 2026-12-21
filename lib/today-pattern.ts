@@ -14,6 +14,24 @@ export const PATTERN_KINDS: Record<PatternGroup, string[]> = {
   medicine: ["medicine"],
 };
 
+// 종류별 이름 · 색 (오늘 패턴 S31 · 7일 띠 S55a 함께 씀)
+export const PATTERN_NAME: Record<PatternGroup, string> = {
+  sleep: "잠",
+  feed: "수유",
+  meal: "이유식 · 밥",
+  diaper: "기저귀",
+  medicine: "약",
+};
+
+// 종류별 색 [가정]. 경고에 쓰는 빨강은 쓰지 않는다
+export const PATTERN_COLOR: Record<PatternGroup, string> = {
+  sleep: "#7b8fd6",
+  feed: "#ee6f57",
+  meal: "#e8a33d",
+  diaper: "#4fb0a5",
+  medicine: "#a27bd0",
+};
+
 export const PATTERN_RECORD_KINDS = Object.values(PATTERN_KINDS).flat();
 
 const GROUP_OF: Record<string, PatternGroup> = Object.fromEntries(
