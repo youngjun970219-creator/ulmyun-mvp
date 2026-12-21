@@ -2,11 +2,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ChevronRight, ClipboardList, CookingPot, ListChecks, Plus, Refrigerator } from "lucide-react";
+import { Cake, ChevronRight, ClipboardList, CookingPot, ListChecks, Plus, Refrigerator } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { allergyText } from "@/lib/allergens";
 import { daysTogether, shortAgeText } from "@/lib/age";
+import { latestAnniversary } from "@/lib/anniversary";
 import { getChildrenStatus } from "@/lib/child-status";
 import { koreaDayStartIso, todayInKorea } from "@/lib/korea-date";
 import { callingName } from "@/lib/names";
@@ -244,7 +245,26 @@ function ChildPanel({
       <ChevronRight aria-hidden size={18} className="text-muted" />
     </Link>
     <PreparedFoodsCard foods={foods} child={child} />
+    <AnniversaryCard birthDate={child.birth_date} today={today} />
     </>
+  );
+}
+
+// 기념일 카드 (S58, Q44 · 11 3-4): 지난 기념일 중 가장 최근 것(오늘 포함)을 다음 기념일 전날까지.
+// 첫 기념일(D+100) 전에는 카드 없음. ✕ · 앞날 세기("D-25") 없음
+function AnniversaryCard({ birthDate, today }: { birthDate: string; today: string }) {
+  const anniversary = latestAnniversary(birthDate, today);
+  if (!anniversary) return null;
+  return (
+    <section className="flex items-center gap-4 rounded-card bg-card p-5 shadow-card">
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-coral-soft">
+        <Cake aria-hidden size={24} className="text-coral" />
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h2 className="text-sm font-semibold text-muted">기념일</h2>
+        <p className="text-lg font-bold break-keep">{anniversary.text}</p>
+      </div>
+    </section>
   );
 }
 
