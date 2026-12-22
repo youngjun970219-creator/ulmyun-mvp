@@ -122,7 +122,7 @@ export type SheetTimer = {
   kind: string;
   startedAt: string;
   sides: Side[];
-  /** 내가 시작했으면 [쪽 바꾸기] [끝]이 보인다 */
+  /** 내가 시작했으면 [쪽 바꾸기]도 보인다. [끝]은 누구나 (S71) */
   mine: boolean;
   by: string | null;
   /** 분유: 이 아이의 지난 분유 ml. [끝]의 ml 칸 기본값 (S17) */
@@ -1559,7 +1559,7 @@ function localMinute(ms: number) {
 }
 
 // ── 진행 중인 수유 (S16, F3): "모유 수유 중 · 12분째 · 지금 왼쪽" ─────────────────
-// [쪽 바꾸기] [끝]은 시작한 사람에게만 보인다(Q21-3). 다른 사람은 표시만 본다. 언제 끝내라는 말은 없다 (지킬 것 3)
+// [끝]은 집 구성원 누구나(S71, 12/22 Q21-3 바뀜), [쪽 바꾸기]는 시작한 사람만. 언제 끝내라는 말은 없다 (지킬 것 3)
 // stay: 잠 칸(S22)에서 끝내면 시트에 남는다
 function RunningTimer({
   timer,
@@ -1598,7 +1598,7 @@ function RunningTimer({
         {timer.mine ? "내가" : withSubject(timer.by ?? "다른 사람")} 시작했어요
         {timer.sides.length > 1 ? ` · ${timer.sides.map((s) => SIDE_LABEL[s]).join("→")}` : ""}
       </p>
-      {timer.mine && formula && askMl ? (
+      {formula && askMl ? (
         <form action={endAction} className="flex flex-col gap-3">
           <input type="hidden" name="record_id" value={timer.id} />
           {stay && <input type="hidden" name="stay" value="1" />}
@@ -1631,18 +1631,20 @@ function RunningTimer({
             </button>
           </div>
         </form>
-      ) : timer.mine && formula ? (
+      ) : formula ? (
         <button type="button" onClick={() => setAskMl(true)} className={buttonClass.primary}>
           끝
         </button>
-      ) : timer.mine ? (
-        <div className="grid grid-cols-2 gap-2">
-          <form action={switchAction}>
-            <input type="hidden" name="record_id" value={timer.id} />
-            <button type="submit" disabled={switching || ending} className={buttonClass.secondary}>
-              {switching ? "바꾸는 중…" : "쪽 바꾸기"}
-            </button>
-          </form>
+      ) : (
+        <div className={`grid gap-2 ${timer.mine ? "grid-cols-2" : ""}`}>
+          {timer.mine && (
+            <form action={switchAction}>
+              <input type="hidden" name="record_id" value={timer.id} />
+              <button type="submit" disabled={switching || ending} className={buttonClass.secondary}>
+                {switching ? "바꾸는 중…" : "쪽 바꾸기"}
+              </button>
+            </form>
+          )}
           <form action={endAction}>
             <input type="hidden" name="record_id" value={timer.id} />
             {stay && <input type="hidden" name="stay" value="1" />}
@@ -1651,10 +1653,6 @@ function RunningTimer({
             </button>
           </form>
         </div>
-      ) : (
-        <p className="text-sm text-muted break-keep">
-          {formula ? "끝은 시작한 사람이 눌러요." : "쪽 바꾸기·끝은 시작한 사람이 눌러요."}
-        </p>
       )}
       {error && <ErrorText>{error}</ErrorText>}
     </Card>

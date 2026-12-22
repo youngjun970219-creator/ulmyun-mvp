@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { mustRead } from "@/lib/must-read";
 import { SELECTED_CHILD_COOKIE } from "@/lib/selected-child";
 import { readSides } from "@/lib/child-status";
 import {
@@ -44,13 +45,13 @@ export async function RecordSheetContent({
   const [
     { child: wanted, edit: editId, kind: wantedKind, back },
     cookieStore,
-    { data: kids },
-    { data: foods },
-    { data: running },
+    kidsRead,
+    foodsRead,
+    runningRead,
     { data: members },
     { data: lastFormulas },
-    { data: sleeping },
-    { data: medicineRows },
+    sleepingRead,
+    medicinesRead,
   ] = await Promise.all([
     searchParams,
     cookies(),
@@ -116,8 +117,15 @@ export async function RecordSheetContent({
           .order("started_at", { ascending: false })
           .limit(200)
           .returns<MedicineRow[]>()
-      : Promise.resolve({ data: [] as MedicineRow[] }),
+      : Promise.resolve({ data: [] as MedicineRow[], error: null }),
   ]);
+  // 진행 중인 수유 · 잠을 못 읽었는데 "없음"으로 보이면 또 시작하게 된다 (S71)
+  mustRead(kidsRead, foodsRead, runningRead, sleepingRead, medicinesRead);
+  const kids = kidsRead.data;
+  const foods = foodsRead.data;
+  const running = runningRead.data;
+  const sleeping = sleepingRead.data;
+  const medicineRows = medicinesRead.data;
   const medicines: SheetMedicine[] = [];
   // 지운 아이의 기록에서는 약 이름을 가져오지 않는다 (S59)
   const kidIds = new Set((kids ?? []).map((k) => k.id));
@@ -167,7 +175,7 @@ export async function RecordSheetContent({
   // 고치기 모드 (S42): 먹이기 기록 하나. 같은 집 것만 읽힌다(RLS)
   let editing: SheetEdit | null = null;
   if (editId) {
-    const { data: rec } = await supabase
+    const recRead = await supabase
       .from("records")
       .select("id, child_id, kind, started_at, ended_at, menu, memo, detail, prepared_food_id, created_by")
       .eq("id", editId)
@@ -185,6 +193,8 @@ export async function RecordSheetContent({
         prepared_food_id: string | null;
         created_by: string;
       }>();
+    mustRead(recRead);
+    const rec = recRead.data;
     // 지운 아이의 기록은 옛 주소로도 열리지 않는다 (S59)
     if (rec && kidIds.has(rec.child_id)) {
       editing = {

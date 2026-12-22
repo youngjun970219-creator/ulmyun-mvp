@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight, Refrigerator } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { RefreshOnReturn } from "@/app/refresh-on-return";
 import { koreaDayStartIso, todayInKorea } from "@/lib/korea-date";
 import { summaryLines } from "@/lib/day-summary";
 import { childLetterDay, loadLetterDay } from "@/lib/letter-batch";
@@ -23,6 +24,7 @@ export default function FeedbackPage({
 }) {
   return (
     <Page>
+      <RefreshOnReturn />
       <TextLink href="/" className="-ml-2 self-start no-underline">
         ← 홈
       </TextLink>
@@ -114,6 +116,8 @@ async function FeedbackContent({
       .maybeSingle<{ letter_enabled: boolean }>(),
   ]);
 
+  // 읽기 실패를 "기록 없음"으로 보여 주지 않는다 (S71)
+  if (data.failed) throw new Error("하루 정리 읽기 실패");
   const children = data.children;
   const rows = data.history.filter((r) => koreaDayOf(r.started_at) === day);
   const letterOn = household?.letter_enabled === true;

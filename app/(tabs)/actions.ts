@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { afterFeedSaved } from "@/lib/feed-after-save";
+import { findDuplicate } from "@/lib/find-duplicate";
 import {
   SELECTED_CHILD_COOKIE,
   SELECTED_CHILD_MAX_AGE,
@@ -64,6 +65,8 @@ export async function logPatternOpened(kind: "sleep" | "feed" | "diaper") {
 export type FedState =
   | { status: "idle" }
   | { status: "ok"; name: string; at: number }
+  // 방금 다른 사람이 남긴 이유식이 있다 (S71): 저장하지 않고 묻는다
+  | { status: "duplicate"; message: string; recordId: string; at: number }
   | { status: "error"; message: string; at: number };
 
 // 홈 준비된 이유식 [먹였어요] (S43, Q34): 지금 시각 · 그 이유식으로 S15의 record_feed()를 부른다.
@@ -78,6 +81,22 @@ export async function feedFromCard(_prev: FedState, formData: FormData): Promise
   if (!childId || !foodId) return { status: "error", message: "저장하지 못했어요. 잠시 후 다시 눌러 주세요.", at };
 
   const supabase = await createClient();
+
+  // 두 사람이 잇따라 눌러 두 번 남는 것을 막는다 (S71). 규칙은 시트와 같은 앞뒤 2분(S42)이고, 다른 사람이 남긴 것만 묻는다
+  const confirmed = formData.get("confirm_duplicate") === "1";
+  const duplicate = await findDuplicate(childId, "puree", new Date(), user.id, { othersOnly: true });
+  if (duplicate && !confirmed) {
+    // 상대가 남긴 기록과 줄어든 개수를 뒤 화면에도 보여 준다
+    refresh();
+    return { status: "duplicate", message: duplicate.message, recordId: duplicate.recordId, at };
+  }
+  if (duplicate && confirmed) {
+    await supabase.rpc("log_event", {
+      event_name: "duplicate_prompted",
+      event_props: { kind: "puree", answer: "save_separately", existing_record_id: duplicate.recordId, from: "home_food_card" },
+    });
+  }
+
   const { data, error } = await supabase.rpc("record_feed", {
     p_child_id: childId,
     p_kind: "puree",
@@ -107,4 +126,15 @@ export async function feedFromCard(_prev: FedState, formData: FormData): Promise
 
   refresh();
   return { status: "ok", name: saved.menu ?? "이유식", at: savedAt };
+}
+
+// 홈 [먹였어요] 겹침 안내에서 [그만두기]를 골랐을 때 (S71). 아무것도 저장하지 않는다
+export async function dropDuplicateFeed(existingRecordId: string) {
+  const { user, member } = await getCurrentMember();
+  if (!user || !member) return;
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "duplicate_prompted",
+    event_props: { kind: "puree", answer: "cancel", existing_record_id: existingRecordId, from: "home_food_card" },
+  });
 }

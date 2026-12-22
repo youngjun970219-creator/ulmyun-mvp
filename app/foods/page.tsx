@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { mustRead } from "@/lib/must-read";
+import { RefreshOnReturn } from "@/app/refresh-on-return";
 import { madeOnText } from "@/lib/prepared-foods";
 import {
   Card,
@@ -21,6 +23,7 @@ import { CountButtons } from "./count-buttons";
 export default function FoodsPage() {
   return (
     <Page>
+      <RefreshOnReturn />
       <TextLink href="/" className="-ml-2 self-start no-underline">
         ← 홈
       </TextLink>
@@ -47,7 +50,7 @@ async function FoodsContent() {
   if (!member) redirect("/start");
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const read = await supabase
     .from("prepared_foods")
     .select("id, name, count, made_on")
     .eq("household_id", member.household_id)
@@ -56,7 +59,8 @@ async function FoodsContent() {
     .order("made_on", { ascending: false })
     .order("created_at", { ascending: false })
     .returns<FoodRow[]>();
-  const foods = data ?? [];
+  mustRead(read);
+  const foods = read.data ?? [];
 
   return (
     <Card title={`남은 이유식${foods.length ? ` ${foods.length}가지` : ""}`}>

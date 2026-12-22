@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { mustRead } from "@/lib/must-read";
+import { RefreshOnReturn } from "@/app/refresh-on-return";
 import { todayInKorea } from "@/lib/korea-date";
 import {
   STORAGES,
@@ -26,6 +28,7 @@ export default function IngredientsPage({
 }) {
   return (
     <Page>
+      <RefreshOnReturn />
       <TextLink href="/" className="-ml-2 self-start no-underline">
         ← 홈
       </TextLink>
@@ -62,14 +65,15 @@ async function IngredientsContent({
   if (!member) redirect("/start");
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const read = await supabase
     .from("ingredients")
     .select("id, name, quantity, unit, added_on, storage, expires_on")
     .eq("household_id", member.household_id)
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
     .returns<IngredientRowData[]>();
-  const rows = data ?? [];
+  mustRead(read);
+  const rows = read.data ?? [];
   const today = todayInKorea();
 
   const counts = Object.fromEntries(

@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 
 // 서버(페이지, 서버 동작, 라우트)에서 쓰는 Supabase 연결.
 // 로그인 정보는 쿠키에 들어 있고, 공개 키만 쓴다(비밀 키 없음).
@@ -39,6 +40,9 @@ export async function getCurrentUser() {
   const supabase = await createClient();
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser();
+  // 인터넷 문제로 확인하지 못한 것은 "로그인 안 함"이 아니다 (S71)
+  if (!user && isAuthRetryableFetchError(error)) throw new Error("로그인 확인 실패");
   return user;
 }

@@ -22,6 +22,8 @@ import { childPhotoUrl } from "@/lib/child-photo";
 import { madeOnText } from "@/lib/prepared-foods";
 import { FedButton } from "./fed-button";
 import { TodayPattern } from "./today-pattern";
+import { mustRead } from "@/lib/must-read";
+import { LoadFailed, ReloadButton } from "@/components/load-failed";
 import { getHomeSignals } from "@/lib/home-signals";
 import type { CareSignal } from "@/lib/care-signals";
 import { CareSignalCard } from "@/components/care-signal-card";
@@ -75,7 +77,7 @@ async function HomeContent() {
   if (!member) redirect("/start");
 
   const supabase = await createClient();
-  const [{ data: children }, { data: foods }, cookieStore] = await Promise.all([
+  const [childrenRead, foodsRead, cookieStore] = await Promise.all([
     supabase
       .from("children")
       .select(
@@ -97,6 +99,11 @@ async function HomeContent() {
       .returns<FoodRow[]>(),
     cookies(),
   ]);
+  // 아이를 읽지 못하면 "아직 아이가 없어요"가 아니라 "불러오지 못했어요" (S71)
+  mustRead(childrenRead);
+  const children = childrenRead.data;
+  const foods = foodsRead.data;
+  const foodsFailed = Boolean(foodsRead.error);
 
   // 남은 것 먼저, 오늘 0이 된 것은 아래로
   const foodRows = [...(foods ?? [])].sort((a, b) => Number(b.count > 0) - Number(a.count > 0));
@@ -124,7 +131,7 @@ async function HomeContent() {
             아이 추가
           </Link>
         </Card>
-        <PreparedFoodsCard foods={foodRows} child={null} />
+        <PreparedFoodsCard foods={foodRows} failed={foodsFailed} child={null} />
         {opened}
       </>
     );
@@ -135,7 +142,7 @@ async function HomeContent() {
   const child = children.find((c) => c.id === savedId) ?? children[0];
 
   // 아이마다 상태를 미리 읽어 두고, 시트에서 바꾸면 화면이 바로 바뀐다 (S35 방식)
-  const { statuses, now: serverNow } = await getChildrenStatus(
+  const { statuses, now: serverNow, failed: statusFailed } = await getChildrenStatus(
     member.household_id,
     children.map((c) => c.id),
   );
@@ -143,8 +150,12 @@ async function HomeContent() {
   // 오늘 패턴 (S31a): 어제 0시 이후 시작한 기록(자정을 넘어 오늘까지 이어진 것 포함) + 남긴 사람 이름
   const dayStartIso = koreaDayStartIso(today);
   const yesterdayStartIso = new Date(new Date(dayStartIso).getTime() - 86400000).toISOString();
-  const [signals, { data: patternRows }, { data: memberRows }] = await Promise.all([
-    getHomeSignals(member.household_id, children, serverNow),
+  const [signals, patternRead, { data: memberRows }] = await Promise.all([
+    // 진료 신호를 읽지 못하면(null) 맨 위 안내 줄로 알린다: 신호가 없는 것과 다르다 (S71)
+    getHomeSignals(member.household_id, children, serverNow).catch((e) => {
+      console.error("[home] 진료 신호 읽기 실패", e);
+      return null;
+    }),
     supabase
       .from("records")
       .select("id, child_id, kind, started_at, ended_at, menu, memo, detail, created_by")
@@ -161,6 +172,9 @@ async function HomeContent() {
       .eq("household_id", member.household_id)
       .returns<{ user_id: string; display_name: string }[]>(),
   ]);
+  const patternRows = patternRead.data;
+  const patternFailed = Boolean(patternRead.error);
+  const anyFailed = statusFailed || patternFailed || foodsFailed || signals === null;
   const names = new Map((memberRows ?? []).map((m) => [m.user_id, m.display_name]));
   const nameOf = (id: string) => names.get(id) ?? "";
   const patternOf = (childId: string) =>
@@ -190,11 +204,17 @@ async function HomeContent() {
               child={c}
               today={today}
               status={statuses[c.id]}
+              statusFailed={statusFailed}
+              anyFailed={anyFailed}
+              foodsFailed={foodsFailed}
               serverNow={serverNow}
               foods={foodRows}
               healthConsent={member.health_consent}
-              signals={signals[c.id] ?? []}
+              signals={signals?.[c.id] ?? []}
               pattern={
+                patternFailed ? (
+                  <LoadFailed />
+                ) : (
                 <TodayPattern
                   dateLine={patternDate.format(new Date(`${today}T12:00:00+09:00`))}
                   ageLine={[daysTogether(c.birth_date, today) && `D+${daysTogether(c.birth_date, today)}`, shortAgeText(c.birth_date, today)].filter(Boolean).join(" · ")}
@@ -203,6 +223,7 @@ async function HomeContent() {
                   dayStartMs={new Date(dayStartIso).getTime()}
                   healthConsent={member.health_consent}
                 />
+                )
               }
             />,
           ]),
@@ -244,6 +265,9 @@ function ChildPanel({
   child,
   today,
   status,
+  statusFailed,
+  anyFailed,
+  foodsFailed,
   serverNow,
   foods,
   healthConsent,
@@ -256,6 +280,10 @@ function ChildPanel({
   child: HomeChild;
   today: string;
   status: Parameters<typeof ChildCard>[0]["status"];
+  statusFailed: boolean;
+  /** 이 화면에서 하나라도 읽지 못했는지 (S71) */
+  anyFailed: boolean;
+  foodsFailed: boolean;
   serverNow: number;
   foods: FoodRow[];
 }) {
@@ -264,6 +292,12 @@ function ChildPanel({
 
   return (
     <>
+    {anyFailed && (
+      <div role="alert" className="flex items-center gap-3 rounded-card bg-card px-5 py-3 shadow-card">
+        <p className="min-w-0 flex-1 text-sm font-medium break-keep">일부 기록을 불러오지 못했어요.</p>
+        <ReloadButton />
+      </div>
+    )}
     <CareSignalCard signals={signals} />
     <ChildCard
       childId={child.id}
@@ -271,7 +305,11 @@ function ChildPanel({
       photoUrl={childPhotoUrl(child)}
       ageLine={[dDay && `D+${dDay}`, age].filter(Boolean).join(" · ")}
       allergies={allergyText(child)}
+      drinksMilk={
+        !child.eats || child.eats.length === 0 || child.eats.includes("breast") || child.eats.includes("formula")
+      }
       status={status}
+      statusFailed={statusFailed}
       serverNow={serverNow}
       healthConsent={healthConsent}
       eatsPrompt={
@@ -296,7 +334,7 @@ function ChildPanel({
       <span className="flex-1">오늘 기록 전체 보기</span>
       <ChevronRight aria-hidden size={18} className="text-muted" />
     </Link>
-    <PreparedFoodsCard foods={foods} child={child} />
+    <PreparedFoodsCard foods={foods} failed={foodsFailed} child={child} />
     <AnniversaryCard birthDate={child.birth_date} today={today} />
     {pattern}
     </>
@@ -326,7 +364,16 @@ type FoodRow = { id: string; name: string; count: number; made_on: string };
 // 홈 준비된 이유식 카드 (S14 읽기 · S43 [먹였어요], 11 3-3). 줄마다 이름 · 남은 N개 · 만든 날 · [먹였어요].
 // 0개는 회색 "다 먹었어요"(오늘 0이 된 것만). 보관 기한 경고 없음 (Q7)
 // "지금 먹는 것"에 이유식이 없는 아이는 목록 대신 한 줄. 아직 고르지 않은 아이는 목록을 보여 준다 [가정]
-function PreparedFoodsCard({ foods, child }: { foods: FoodRow[]; child: HomeChild | null }) {
+function PreparedFoodsCard({
+  foods,
+  failed,
+  child,
+}: {
+  foods: FoodRow[];
+  /** 목록을 읽지 못했는지 (S71) */
+  failed: boolean;
+  child: HomeChild | null;
+}) {
   const eatsSolids = !child?.eats || child.eats.length === 0 || child.eats.includes("solids");
   return (
     <section className="flex flex-col gap-3 rounded-card bg-card p-5 shadow-card">
@@ -346,6 +393,8 @@ function PreparedFoodsCard({ foods, child }: { foods: FoodRow[]; child: HomeChil
 
       {!eatsSolids ? (
         <p className="py-2 text-muted break-keep">이유식을 시작하면 여기에 보여요</p>
+      ) : failed ? (
+        <p className="py-2 text-muted">불러오지 못했어요</p>
       ) : foods.length === 0 ? (
         <p className="py-2 text-muted">아직 준비된 이유식이 없어요</p>
       ) : (

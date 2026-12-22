@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { mustRead } from "@/lib/must-read";
 import { koreaDayStartIso, todayInKorea } from "@/lib/korea-date";
 import {
   PATTERN_COLOR,
@@ -86,7 +87,7 @@ async function PatternsContent({
   }
 
   // 첫날 하루 전 0시부터: 전날 밤 시작해 첫날로 이어진 잠도 그린다
-  const { data: rows } = await supabase
+  const rowsRead = await supabase
     .from("records")
     .select("id, kind, started_at, ended_at")
     .eq("child_id", child.id)
@@ -97,7 +98,8 @@ async function PatternsContent({
     .order("started_at")
     .returns<WeekRow[]>();
 
-  const week = toWeekDays(rows ?? [], days, member.health_consent);
+  mustRead(rowsRead);
+  const week = toWeekDays(rowsRead.data ?? [], days, member.health_consent);
   const link = (e: string, c = child.id) => `/patterns?child=${c}&end=${e}`;
   const nextEnd = addDays(end, 7) > today ? today : addDays(end, 7);
   const pct = (min: number) => `${(min / 1440) * 100}%`;

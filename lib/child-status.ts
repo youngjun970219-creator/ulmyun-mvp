@@ -1,8 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { todayInKorea } from "@/lib/korea-date";
+import { MILK_KINDS } from "@/lib/milk-kinds";
 
 // 아이 카드 상태 4칸·배지에 쓰는 읽기 (S40에서 먼저 만들고 S14가 그대로 쓴다)
-// 기록 표(records)는 S14에서 만들었다. 읽지 못하면 모든 아이를 "기록 없음"으로 돌려준다.
+// 기록 표(records)는 S14에서 만들었다. 읽지 못하면 failed로 알린다: "기록 없음"과 다르다 (S71)
 // 기록에 있는 사실만 담는다: "깨어 있음"처럼 기록에 없는 상태는 만들지 않는다 (C10)
 
 export const FEED_KINDS = [
@@ -14,22 +15,26 @@ export const FEED_KINDS = [
 ] as const;
 type FeedKind = (typeof FEED_KINDS)[number];
 
+export type FeedStatus = {
+  kind: FeedKind;
+  startedAt: string;
+  endedAt: string | null; // 모유·분유가 진행 중이면 비어 있다
+  ml: number | null;
+  menu: string | null;
+  /** 모유: 쪽을 바꾼 순서 (S16, detail.sides) */
+  sides: ("left" | "right")[];
+  /** 모유 [다 먹었어요] · 양쪽 (S41b, detail.both) */
+  both: boolean;
+  /** 남긴 사람 이름 (S14) */
+  by: string | null;
+  todayCount: number;
+  todayMl: number;
+};
+
 export type ChildStatus = {
-  feed: {
-    kind: FeedKind;
-    startedAt: string;
-    endedAt: string | null; // 모유·분유가 진행 중이면 비어 있다
-    ml: number | null;
-    menu: string | null;
-    /** 모유: 쪽을 바꾼 순서 (S16, detail.sides) */
-    sides: ("left" | "right")[];
-    /** 모유 [다 먹었어요] · 양쪽 (S41b, detail.both) */
-    both: boolean;
-    /** 남긴 사람 이름 (S14) */
-    by: string | null;
-    todayCount: number;
-    todayMl: number;
-  } | null;
+  feed: FeedStatus | null;
+  /** 마지막 모유 · 분유 (S71): 그 뒤에 간식을 남겨도 수유 시각이 가려지지 않게 */
+  milk: FeedStatus | null;
   /** 기저귀 (S20): 남긴 사람 이름도 */
   diaper: { at: string; type: "pee" | "poo" | "both" | null; by: string | null } | null;
   sleep: {
@@ -44,6 +49,7 @@ export type ChildStatus = {
 
 export const EMPTY_STATUS: ChildStatus = {
   feed: null,
+  milk: null,
   diaper: null,
   sleep: null,
   medicine: null,
@@ -79,12 +85,12 @@ function startOfTodayInKorea() {
 export async function getChildrenStatus(
   householdId: string,
   childIds: string[],
-): Promise<{ statuses: Record<string, ChildStatus>; now: number }> {
+): Promise<{ statuses: Record<string, ChildStatus>; now: number; failed: boolean }> {
   const now = Date.now();
   const result: Record<string, ChildStatus> = Object.fromEntries(
     childIds.map((id) => [id, { ...EMPTY_STATUS }]),
   );
-  if (childIds.length === 0) return { statuses: result, now };
+  if (childIds.length === 0) return { statuses: result, now, failed: false };
 
   const supabase = await createClient();
   const base = () =>
@@ -97,6 +103,7 @@ export async function getChildrenStatus(
   // 아이마다 종류별 마지막 기록 하나씩 + 오늘 기록(합계용) 한 번
   const groups: [keyof ChildStatus, readonly string[]][] = [
     ["feed", FEED_KINDS],
+    ["milk", MILK_KINDS],
     ["diaper", ["diaper"]],
     ["sleep", ["sleep"]],
     ["medicine", ["medicine"]],
@@ -132,9 +139,9 @@ export async function getChildrenStatus(
     (members ?? []).map((m) => [m.user_id, m.display_name]),
   );
 
-  // 표가 아직 없거나(S14 전) 읽지 못하면 "기록 없음"으로 둔다
+  // 하나라도 읽지 못하면 화면이 "불러오지 못했어요"를 보여 준다 (S71)
   if (lastRows.some((r) => r.error) || todayRows.error)
-    return { statuses: result, now };
+    return { statuses: result, now, failed: true };
 
   const today = todayRows.data ?? [];
 
@@ -144,11 +151,11 @@ export async function getChildrenStatus(
     const mine = today.filter((r) => r.child_id === childId);
     const detail = row.detail ?? {};
 
-    if (group === "feed") {
+    if (group === "feed" || group === "milk") {
       const feeds = mine.filter((r) =>
         (FEED_KINDS as readonly string[]).includes(r.kind),
       );
-      status.feed = {
+      status[group] = {
         kind: row.kind as FeedKind,
         startedAt: row.started_at,
         endedAt: row.ended_at,
@@ -199,5 +206,5 @@ export async function getChildrenStatus(
     }
   }
 
-  return { statuses: result, now };
+  return { statuses: result, now, failed: false };
 }

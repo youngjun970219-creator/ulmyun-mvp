@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { mustRead } from "@/lib/must-read";
 import { koreaDayStartIso, todayInKorea } from "@/lib/korea-date";
 import { SELECTED_CHILD_COOKIE } from "@/lib/selected-child";
 import { callingName } from "@/lib/names";
@@ -74,7 +75,7 @@ async function TodayContent({
   const isToday = day === today;
 
   const supabase = await createClient();
-  const [{ data: kids }, { data: members }, cookieStore] = await Promise.all([
+  const [kidsRead, { data: members }, cookieStore] = await Promise.all([
     supabase
       .from("children")
       .select("id, nickname")
@@ -85,7 +86,8 @@ async function TodayContent({
     supabase.from("members").select("user_id, display_name").returns<{ user_id: string; display_name: string }[]>(),
     cookies(),
   ]);
-  const list = kids ?? [];
+  mustRead(kidsRead);
+  const list = kidsRead.data ?? [];
   const savedId = cookieStore.get(SELECTED_CHILD_COOKIE)?.value;
   const child =
     list.find((k) => k.id === params.child) ?? list.find((k) => k.id === savedId) ?? list[0] ?? null;
@@ -98,7 +100,7 @@ async function TodayContent({
     );
   }
 
-  const { data: rows } = await supabase
+  const rowsRead = await supabase
     .from("records")
     .select(RECORD_COLUMNS)
     .eq("child_id", child.id)
@@ -107,7 +109,8 @@ async function TodayContent({
     .lt("started_at", koreaDayStartIso(addDays(day, 1)))
     .order("started_at")
     .returns<RecordRow[]>();
-  const records = (rows ?? []).filter((r) => member.health_consent || !HEALTH_KINDS.includes(r.kind));
+  mustRead(rowsRead);
+  const records = (rowsRead.data ?? []).filter((r) => member.health_consent || !HEALTH_KINDS.includes(r.kind));
   const nameOf = new Map((members ?? []).map((m) => [m.user_id, m.display_name]));
   const link = (d: string, c = child.id) => `/today?child=${c}&date=${d}`;
 

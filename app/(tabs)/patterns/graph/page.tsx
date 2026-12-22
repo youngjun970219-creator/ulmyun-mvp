@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { mustRead } from "@/lib/must-read";
 import { koreaDayStartIso, todayInKorea } from "@/lib/korea-date";
 import { durationText } from "@/lib/elapsed";
 import { addDays } from "@/lib/week-pattern";
@@ -122,7 +123,7 @@ async function GraphContent({ searchParams }: { searchParams: SearchParams }) {
 // 그 기간에 시작한 기록만 읽는다 (같은 집만, RLS)
 async function loadRows<T>(childId: string, kinds: string[], days: string[]) {
   const supabase = await createClient();
-  const { data } = await supabase
+  const read = await supabase
     .from("records")
     .select("kind, started_at, ended_at, detail")
     .eq("child_id", childId)
@@ -131,7 +132,8 @@ async function loadRows<T>(childId: string, kinds: string[], days: string[]) {
     .gte("started_at", koreaDayStartIso(days[0]))
     .lt("started_at", koreaDayStartIso(addDays(days[days.length - 1], 1)))
     .returns<T[]>();
-  return (data ?? []) as T[];
+  mustRead(read);
+  return (read.data ?? []) as T[];
 }
 
 // 7일은 날마다, 30일은 5일마다 날짜 숫자 [가정]

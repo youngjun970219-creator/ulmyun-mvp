@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { childAge } from "@/lib/age";
 import { todayInKorea } from "@/lib/korea-date";
+import { mustRead } from "@/lib/must-read";
 import { findSignals, type CareSignal, type CareSignalRule, type SignalRecord } from "@/lib/care-signals";
 
 // 홈 진료 신호 (S30d, decisions.md Q51): 아이마다 지난 24시간 기록으로 진료 신호를 계산한다
@@ -19,7 +20,7 @@ export async function getHomeSignals(
 ): Promise<Record<string, CareSignal[]>> {
   if (children.length === 0) return {};
   const supabase = await createClient();
-  const [{ data: rules }, { data: records }] = await Promise.all([
+  const [rulesRead, recordsRead] = await Promise.all([
     supabase
       .from("care_signals")
       .select("code, level, kind, from_month, to_month, threshold, message, source_name, source_url")
@@ -33,6 +34,10 @@ export async function getHomeSignals(
       .gte("started_at", new Date(now - WEEK_MS).toISOString())
       .returns<(SignalRecord & { child_id: string })[]>(),
   ]);
+
+  mustRead(rulesRead, recordsRead);
+  const rules = rulesRead.data;
+  const records = recordsRead.data;
 
   const today = todayInKorea();
   const out: Record<string, CareSignal[]> = {};

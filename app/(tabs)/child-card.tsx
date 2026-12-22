@@ -11,7 +11,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { PhotoBox } from "@/app/children/photo-picker";
-import type { ChildStatus } from "@/lib/child-status";
+import type { ChildStatus, FeedStatus } from "@/lib/child-status";
+import { MILK_KINDS } from "@/lib/milk-kinds";
 import { useNow } from "@/lib/use-now";
 import { agoText, durationText, elapsedText, sinceText } from "@/lib/elapsed";
 
@@ -50,7 +51,9 @@ export function ChildCard({
   ageLine,
   allergies,
   eatsPrompt,
+  drinksMilk,
   status,
+  statusFailed,
   serverNow,
   healthConsent,
 }: {
@@ -64,22 +67,27 @@ export function ChildCard({
   allergies: string | null;
   /** 지금 먹는 것이 비어 있으면 묻는 안내(Q25) */
   eatsPrompt: ReactNode;
+  /** 모유 · 분유를 먹는 아이인지(지금 먹는 것). 아직 안 골랐으면 먹는 것으로 본다 [가정] */
+  drinksMilk: boolean;
   status: ChildStatus;
+  /** 기록을 읽지 못했으면 "아직 없어요" 대신 "불러오지 못했어요" (S71) */
+  statusFailed: boolean;
   serverNow: number;
 }) {
   const now = useNow(serverNow);
-  const { feed, diaper, sleep, medicine } = status;
-  const feeding =
-    feed &&
-    !feed.endedAt &&
-    (feed.kind === "breast" || feed.kind === "formula");
+  const { feed, milk, diaper, sleep, medicine } = status;
+  // 먹는 중에 간식을 남겨도 "수유 중" 배지가 사라지지 않게 마지막 수유로 본다 (S71)
+  const milkRunning = milk && !milk.endedAt;
+  const lastIsMilk = feed && MILK_KINDS.includes(feed.kind);
+  // 마지막 먹이기가 이유식 · 밥 · 간식이면 마지막 수유를 따로 한 줄로 (S71)
+  const milkLine = feed && !lastIsMilk && (drinksMilk || milkRunning) ? milk : null;
 
   // 상태 배지: 진행 중인 잠 → 진행 중인 수유 → 마지막 잠이 끝난 뒤. 그 밖에는 숨긴다
   const badge =
     sleep && !sleep.endedAt
       ? `자는 중 · ${sinceText(sleep.startedAt, now)}`
-      : feeding
-        ? `수유 중 · ${sinceText(feed.startedAt, now)}`
+      : milkRunning
+        ? `수유 중 · ${sinceText(milk.startedAt, now)}`
         : sleep?.endedAt
           ? `깬 지 ${elapsedText(sleep.endedAt, now)}`
           : null;
@@ -98,9 +106,9 @@ export function ChildCard({
           <h2 className="truncate text-xl font-bold">{nickname}</h2>
           <p className="text-sm font-medium text-muted">{ageLine}</p>
         </div>
-        {/* 진행 중인 수유 배지를 누르면 기록 시트에서 [쪽 바꾸기] [끝] (S16, F3). 버튼은 시작한 사람에게만 보인다 */}
+        {/* 진행 중인 수유 배지를 누르면 기록 시트에서 [끝](누구나, S71) · [쪽 바꾸기](시작한 사람만) (S16, F3) */}
         {badge &&
-          (feeding || (sleep && !sleep.endedAt) ? (
+          (milkRunning || (sleep && !sleep.endedAt) ? (
             <Link
               href={
                 sleep && !sleep.endedAt
@@ -132,14 +140,11 @@ export function ChildCard({
           href={`/record?child=${childId}`}
           big={
             feed
-              ? feeding
-                ? sinceText(feed.startedAt, now)
-                : feed.endedAt
-                  ? `끝난 지 ${elapsedText(feed.endedAt, now)}`
-                  : agoText(feed.startedAt, now)
+              ? feedAgo(feed, now)
               : null
           }
           small={feed ? feedText(feed) : null}
+          failed={statusFailed}
         />
         <StatusCell
           icon={Droplets}
@@ -150,6 +155,7 @@ export function ChildCard({
               ? `${diaper.type ? DIAPER_LABEL[diaper.type] : "기저귀"}${diaper.by ? ` · ${diaper.by}` : ""}`
               : null
           }
+          failed={statusFailed}
         />
         <StatusCell
           icon={Moon}
@@ -170,6 +176,7 @@ export function ChildCard({
                 : `시작: ${sleep.by ?? "구성원"}`
               : null
           }
+          failed={statusFailed}
         />
         <StatusCell
           icon={Pill}
@@ -184,8 +191,22 @@ export function ChildCard({
                 : "오늘 없음"
               : null
           }
+          failed={statusFailed}
         />
       </ul>
+
+      {milkLine && (
+        <Link
+          href={`/record?child=${childId}`}
+          className="-mt-2 flex min-h-12 flex-col justify-center gap-0.5 rounded-field border border-line px-3 py-2 active:bg-soft"
+        >
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="shrink-0 text-sm font-semibold text-muted">마지막 수유</span>
+            <span className="font-bold">{feedAgo(milkLine, now)}</span>
+          </span>
+          <span className="text-xs break-keep text-muted">{feedText(milkLine)}</span>
+        </Link>
+      )}
 
       {/* 기록 버튼 4개 */}
       <ul className={`grid gap-2 ${healthConsent ? "grid-cols-4" : "grid-cols-3"}`}>
@@ -207,6 +228,14 @@ export function ChildCard({
   );
 }
 
+// 먹이기 큰 글씨: 진행 중 "12분째" / 끝난 수유 "끝난 지 20분" / 이유식 · 밥 · 간식 "20분 전"
+function feedAgo(feed: FeedStatus, now: number) {
+  if (feed.endedAt) return `끝난 지 ${elapsedText(feed.endedAt, now)}`;
+  return MILK_KINDS.includes(feed.kind)
+    ? sinceText(feed.startedAt, now)
+    : agoText(feed.startedAt, now);
+}
+
 const SIDE_WORD = { left: "왼쪽", right: "오른쪽" } as const;
 
 // 한국 시간 "14:00"
@@ -223,7 +252,7 @@ function koreaTime(iso: string) {
 // 모유(S16): 진행 중 "모유 수유 중 · 왼쪽 · 엄마", 끝 "14:00~14:20 모유 수유(왼쪽→오른쪽) · 엄마"
 // 분유(S17): 진행 중 "분유 중 · 아빠", 끝 "15:10~15:25 분유 120ml · 아빠"
 // [다 먹었어요](S41b): ml을 비우면 "분유 · 양 안 적음"(0ml로 보이지 않게), 모유 양쪽은 "모유 수유(양쪽)"
-function feedText(feed: NonNullable<ChildStatus["feed"]>) {
+function feedText(feed: FeedStatus) {
   if (feed.kind === "formula") {
     const by = feed.by ? ` · ${feed.by}` : "";
     if (!feed.endedAt) return `분유 중${by}`;
@@ -256,12 +285,15 @@ function StatusCell({
   big,
   small,
   href,
+  failed,
 }: {
   icon: LucideIcon;
   label: string;
   big: string | null;
   small: string | null;
   href?: string;
+  /** 읽지 못한 칸은 "아직 없어요"가 아니다 (S71) */
+  failed: boolean;
 }) {
   const body = (
     <>
@@ -277,7 +309,9 @@ function StatusCell({
           )}
         </>
       ) : (
-        <span className="text-base font-semibold text-faint">아직 없어요</span>
+        <span className="text-base font-semibold break-keep text-faint">
+          {failed ? "불러오지 못했어요" : "아직 없어요"}
+        </span>
       )}
     </>
   );

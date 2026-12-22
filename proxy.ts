@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 
 // 로그인 없이 열 수 있는 주소 (slices.md S1 권한)
 // /api/cron: Vercel Cron이 부른다. 로그인 대신 CRON_SECRET으로 막는다 (S30)
@@ -42,9 +43,13 @@ export async function proxy(request: NextRequest) {
   // 응답을 만들기 전에 먼저 불러야 토큰 갱신이 쿠키에 반영된다.
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser();
 
   const { pathname } = request.nextUrl;
+
+  // 인터넷 문제로 확인하지 못했으면 로그인 화면으로 보내지 않는다. 화면이 다시 확인하고 "불러오지 못했어요"를 보여 준다 (S71)
+  if (!user && isAuthRetryableFetchError(error)) return response;
 
   if (!user && !isPublic(pathname)) {
     const url = request.nextUrl.clone();

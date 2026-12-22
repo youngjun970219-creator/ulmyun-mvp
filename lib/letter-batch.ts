@@ -53,6 +53,8 @@ export type LetterDay = {
   rules: CareSignalRule[];
   facts: CareFact[];
   norms: NormRow[];
+  /** 아이 · 구성원 · 기록 중 하나라도 읽지 못했는지 (S71) */
+  failed: boolean;
 };
 
 export async function loadLetterDay(db: Db, householdId: string, day: string): Promise<LetterDay> {
@@ -94,6 +96,7 @@ export async function loadLetterDay(db: Db, householdId: string, day: string): P
     rules: (rules.data ?? []) as CareSignalRule[],
     facts: (facts.data ?? []) as CareFact[],
     norms: (norms.data ?? []) as NormRow[],
+    failed: Boolean(children.error || members.error || records.error),
   };
 }
 
@@ -230,6 +233,12 @@ export async function submitLetters(day: string, householdId?: string): Promise<
       loadLetterDay(db, h.id, day),
       db.from("daily_feedback").select("child_id").eq("household_id", h.id).eq("date", day),
     ]);
+    // 기록을 다 읽지 못한 집은 빠진 내용으로 편지를 쓰지 않는다 (S71)
+    if (data.failed) {
+      console.error("[letter] 기록 읽기 실패로 건너뜀", day);
+      skipped += 1;
+      continue;
+    }
     const done = new Set(((existing.data ?? []) as { child_id: string }[]).map((r) => r.child_id));
     for (const child of data.children) {
       if (done.has(child.id)) continue;

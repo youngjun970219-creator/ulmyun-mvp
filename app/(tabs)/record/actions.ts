@@ -5,7 +5,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
-import { withObject, withSubject } from "@/lib/names";
+import { findDuplicate, type DuplicateRecord } from "@/lib/find-duplicate";
 import {
   afterActivitySaved,
   afterDiaperSaved,
@@ -64,7 +64,7 @@ export type FeedFormState =
   | { status: "idle" }
   | { status: "error"; message: string }
   // 같은 기록 알림 (S42): 저장하지 않고 그 기록을 알려 준다
-  | { status: "duplicate"; message: string; recordId: string; kind: FeedKind };
+  | DuplicateRecord;
 
 const FUTURE = `${FUTURE_MESSAGE}.`;
 const EMPTY = "남은 개수가 없어요. 목록을 다시 확인해 주세요.";
@@ -269,66 +269,6 @@ function readTime(
   const quick = TIME_CHIPS.find((c) => c.key === chip);
   if (!quick) return { ok: false, message: BAD_TIME };
   return { ok: true, date: quick.minutes > 0 ? new Date(Date.now() - quick.minutes * 60_000) : null };
-}
-
-const DUP_KIND_WORD: Record<FeedKind, string> = {
-  puree: "이유식",
-  meal: "밥",
-  snack: "간식",
-  breast: "모유 수유",
-  formula: "분유",
-};
-
-// "1분 전에 엄마가 분유 140ml를 남겼어요" (S42, 11 4-1). 사실만 쓴다
-async function findDuplicate(
-  childId: string,
-  kind: FeedKind,
-  at: Date,
-  userId: string,
-): Promise<Extract<FeedFormState, { status: "duplicate" }> | null> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("records")
-    .select("id, household_id, started_at, menu, detail, created_by")
-    .eq("child_id", childId)
-    .eq("kind", kind)
-    .is("deleted_at", null)
-    .gte("started_at", new Date(at.getTime() - 120_000).toISOString())
-    .lte("started_at", new Date(at.getTime() + 120_000).toISOString())
-    .order("started_at", { ascending: false })
-    .limit(1)
-    .returns<
-      {
-        id: string;
-        household_id: string;
-        started_at: string;
-        menu: string | null;
-        detail: Record<string, unknown> | null;
-        created_by: string;
-      }[]
-    >();
-  const found = data?.[0];
-  if (!found) return null;
-
-  const { data: who } = await supabase
-    .from("members")
-    .select("display_name")
-    .eq("household_id", found.household_id)
-    .eq("user_id", found.created_by)
-    .maybeSingle();
-  const minutes = Math.floor((Date.now() - new Date(found.started_at).getTime()) / 60_000);
-  const ago = minutes < 1 ? "방금" : `${minutes}분 전에`;
-  const subject =
-    found.created_by === userId ? "내가" : withSubject(who?.display_name ?? "다른 사람");
-  const ml = typeof found.detail?.ml === "number" ? found.detail.ml : null;
-  const what =
-    kind === "formula" && ml ? `분유 ${ml}ml를` : withObject(found.menu ?? DUP_KIND_WORD[kind]);
-  return {
-    status: "duplicate",
-    message: `${ago} ${subject} ${what} 남겼어요`,
-    recordId: found.id,
-    kind,
-  };
 }
 
 // [그 기록 고치기]를 골랐을 때 (S42). 새 기록은 남기지 않고, 화면이 그 기록의 고치기 시트로 바뀐다
@@ -823,7 +763,7 @@ async function goHome(childId: string): Promise<never> {
   redirect("/", RedirectType.replace);
 }
 
-// ── 진행 중인 수유: 쪽 바꾸기 · 끝 (S16). 시작한 사람만 (DB 함수와 정책이 막는다) ─────────
+// ── 진행 중인 수유 (S16): 쪽 바꾸기는 시작한 사람만, 끝은 집 구성원 누구나 (S71, 12/22). DB 함수가 막는다 ─────────
 
 export type TimerActionState = { status: "idle" } | { status: "error"; message: string };
 const NOT_MINE = "시작한 사람만 누를 수 있어요.";
@@ -871,7 +811,7 @@ export async function endTimer(
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("end_timer", { p_record_id: recordId, p_ml: ml });
   const ended = Array.isArray(data) ? data[0] : null;
-  if (error?.code === "42501") return { status: "error", message: `${NOT_MINE} ${TIMER_GONE}` };
+  if (error?.code === "42501") return { status: "error", message: TIMER_GONE };
   if (error || !ended) return { status: "error", message: SAVE_FAILED };
 
   const stay = formData.get("stay") === "1";
@@ -884,6 +824,7 @@ export async function endTimer(
     recordId,
     startedAt: new Date(ended.started_at),
     endedAt: new Date(ended.ended_at),
+    startedBy: ended.created_by,
     ml,
   });
   // 잠 칸의 "수유를 먼저 끝낼까요?"에서 끝내면 시트에 남아 바로 [수면 시작]을 누른다 (S22)

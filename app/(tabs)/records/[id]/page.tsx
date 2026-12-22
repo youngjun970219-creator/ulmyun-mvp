@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
+import { mustRead } from "@/lib/must-read";
 import {
   FEED_KINDS,
   HEALTH_KINDS,
@@ -52,23 +53,27 @@ async function RecordContent({
   // 홈 오늘 패턴 칩에서 열었으면(S31b) 돌아갈 곳이 홈
   const fromHome = (await searchParams).from === "home";
   const supabase = await createClient();
-  const { data: r } = /^[0-9a-f-]{36}$/.test(id)
+  const recordRead = /^[0-9a-f-]{36}$/.test(id)
     ? await supabase
         .from("records")
         .select(RECORD_COLUMNS)
         .eq("id", id)
         .is("deleted_at", null)
         .maybeSingle<RecordRow>()
-    : { data: null };
+    : { data: null, error: null };
+  mustRead(recordRead);
+  const r = recordRead.data;
 
   // 지운 아이의 기록은 옛 주소로도 보이지 않는다 (S59, Q40)
-  const { data: kid } = r?.child_id
+  const kidRead = r?.child_id
     ? await supabase
         .from("children")
         .select("nickname, deleted_at")
         .eq("id", r.child_id)
         .maybeSingle<{ nickname: string; deleted_at: string | null }>()
-    : { data: null };
+    : { data: null, error: null };
+  mustRead(kidRead);
+  const kid = kidRead.data;
 
   if (!r || kid?.deleted_at || (HEALTH_KINDS.includes(r.kind) && !member.health_consent)) {
     return (

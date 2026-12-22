@@ -151,15 +151,19 @@ export async function afterTimerEnded(input: {
   recordId: string;
   startedAt: Date;
   endedAt: Date;
+  /** 시작한 사람 (S71): 다른 사람이 대신 끝냈으면 알림에 두 사람을 모두 쓴다 */
+  startedBy: string;
   /** 분유 ml (S17) */
   ml?: number | null;
 }) {
   const supabase = await createClient();
+  const samePerson = input.startedBy === input.userId;
   await supabase.rpc("log_event", {
     event_name: "timer_ended",
     event_props: {
       record_id: input.recordId,
       kind: input.kind,
+      same_person: samePerson,
       minutes: Math.max(0, Math.round((input.endedAt.getTime() - input.startedAt.getTime()) / 60_000)),
       ...(input.ml ? { ml: input.ml } : {}),
     },
@@ -170,8 +174,20 @@ export async function afterTimerEnded(input: {
   try {
     const range = `(${koreaTime(input.startedAt)}~${koreaTime(input.endedAt)})`;
     const toChild = await toChildWord(input.childId);
-    const body =
-      input.kind === "formula"
+    let starter = "";
+    if (!samePerson) {
+      const { data } = await supabase
+        .from("members")
+        .select("display_name")
+        .eq("household_id", input.householdId)
+        .eq("user_id", input.startedBy)
+        .maybeSingle<{ display_name: string }>();
+      starter = data?.display_name ?? "다른 사람";
+    }
+    // 대신 끝냈을 때: "아빠가 하윤이에게 시작한 분유를 엄마가 끝냈어요 (15:10~15:25 · 120ml)"
+    const body = !samePerson
+      ? `${withSubject(starter)} ${toChild}시작한 ${withObject(TIMER_WORD[input.kind])} ${withSubject(input.displayName)} 끝냈어요 (${koreaTime(input.startedAt)}~${koreaTime(input.endedAt)}${input.ml ? ` · ${input.ml}ml` : ""})`
+      : input.kind === "formula"
         ? `${withSubject(input.displayName)} ${toChild}${input.ml ? `분유 ${input.ml}ml를` : "분유를"} 먹였어요 ${range}`
         : `${withSubject(input.displayName)} ${toChild}${withObject(TIMER_WORD[input.kind])} 끝냈어요 ${range}`;
     await notifyHousehold(input.householdId, input.userId, input.kind, {
