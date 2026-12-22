@@ -80,7 +80,9 @@ export function ChildCard({
   const milkRunning = milk && !milk.endedAt;
   const lastIsMilk = feed && MILK_KINDS.includes(feed.kind);
   // 마지막 먹이기가 이유식 · 밥 · 간식이면 마지막 수유를 따로 한 줄로 (S71)
-  const milkLine = feed && !lastIsMilk && (drinksMilk || milkRunning) ? milk : null;
+  // "지금 먹는 것"에 모유 · 분유가 없어도 24시간 안에 수유했으면 보인다. 젖을 뗀 아이의 옛 수유만 숨긴다 [가정]
+  const milkRecent = milk && now - new Date(milk.startedAt).getTime() < 24 * 60 * 60_000;
+  const milkLine = feed && !lastIsMilk && (drinksMilk || milkRunning || milkRecent) ? milk : null;
 
   // 상태 배지: 진행 중인 잠 → 진행 중인 수유 → 마지막 잠이 끝난 뒤. 그 밖에는 숨긴다
   const badge =
