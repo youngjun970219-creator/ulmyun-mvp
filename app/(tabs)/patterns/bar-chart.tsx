@@ -1,4 +1,7 @@
 // 날짜별 막대 그래프 하나 (S32, S33에서도 씀). 값이 있는 날만 막대. 평균선 · 색 판정 없음
+// 막대 자리 128px(h-32) 중 숫자 줄 16px를 뺀 높이. 숫자가 막대를 눌러 비율이 틀어지지 않게 px로 정한다
+const BAR_MAX = 112;
+
 export function BarChart({
   title,
   unit,
@@ -45,15 +48,14 @@ export function BarChart({
             >
               <div className="flex h-32 w-full flex-col items-center justify-end">
                 {showValues && v > 0 && (
-                  <span className="text-[11px] tabular-nums text-ink">
+                  <span className="shrink-0 text-[11px] leading-4 tabular-nums text-ink">
                     {v.toLocaleString("ko-KR")}
                   </span>
                 )}
                 <div
-                  className="w-full max-w-7 rounded-t-sm"
+                  className="w-full max-w-7 shrink-0 rounded-t-sm"
                   style={{
-                    height: `${(v / max) * 100}%`,
-                    minHeight: v > 0 ? 2 : 0,
+                    height: v > 0 ? Math.max(2, (v / max) * BAR_MAX) : 0,
                     background: color,
                   }}
                 />
