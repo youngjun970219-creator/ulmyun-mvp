@@ -47,6 +47,7 @@ Claude는 작업을 시작하기 전에 이 파일을 먼저 읽어요.
 - docs/18_regression-checklist.md 기존 기능 회귀 체크리스트 (12/15)
 - docs/19_fridge-ingredients-photo.md 냉장고 재료 담기·사진 인식 기획(레퍼런스 참고, 지금 만듦) (12/15)
 - docs/20_recipe-db-design.md 레시피 검수 DB를 추천·냉장고와 잇는 설계 초안 [제안] (12/22)
+- docs/21_recipe-drafts.md 우리 말 레시피 초안 12건, 시험 조리와 사람 승인 전 (12/22)
 
 ### 슬라이스를 만들 때 (12/13 사용자 결정)
 - 슬라이스를 시작하기 전과 끝내기 전에 docs/12_slice-checklist.md를 처음부터 끝까지 따른다
