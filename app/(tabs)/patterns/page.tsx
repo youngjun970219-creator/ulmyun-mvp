@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { koreaDayStartIso, todayInKorea } from "@/lib/korea-date";
-import { SELECTED_CHILD_COOKIE } from "@/lib/selected-child";
 import {
   PATTERN_COLOR,
   PATTERN_NAME,
@@ -21,7 +19,9 @@ import {
   TextLink,
   buttonClass,
 } from "@/components/ui";
+import { loadPatternChild } from "./child";
 import { PatternViewed } from "./pattern-viewed";
+import { PatternTabs } from "./tabs";
 
 // 기록 모아보기 · 생활 패턴 (S55a, docs/11 6-3): 최근 7일, 날짜별 세로 띠(0시~24시), 범례.
 // 들어오는 길은 캘린더 탭 바로가기(12/21 사용자 결정 "캘린더에 임시 바로가기", S45 전까지).
@@ -75,22 +75,7 @@ async function PatternsContent({
   const days = Array.from({ length: 7 }, (_, i) => addDays(end, i - 6));
 
   const supabase = await createClient();
-  const [{ data: kids }, cookieStore] = await Promise.all([
-    supabase
-      .from("children")
-      .select("id, nickname")
-      .is("deleted_at", null)
-      .order("created_at")
-      .returns<{ id: string; nickname: string }[]>(),
-    cookies(),
-  ]);
-  const list = kids ?? [];
-  const savedId = cookieStore.get(SELECTED_CHILD_COOKIE)?.value;
-  const child =
-    list.find((k) => k.id === params.child) ??
-    list.find((k) => k.id === savedId) ??
-    list[0] ??
-    null;
+  const { list, child } = await loadPatternChild(params.child);
 
   if (!child) {
     return (
@@ -119,17 +104,12 @@ async function PatternsContent({
 
   return (
     <>
-      <PatternViewed />
+      <PatternViewed event="life" />
       <PageTitle sub="날짜마다 0시부터 24시까지 언제 먹고 자고 기저귀를 갈았는지 보여 줘요.">
         기록 모아보기
       </PageTitle>
 
-      {/* 탭: 지금은 생활 패턴 하나. 그래프(S32~S34) · 요약(S55b)은 나중에 더한다 */}
-      <div className="flex gap-2 border-b border-line">
-        <span className="border-b-2 border-coral px-1 pb-2 font-semibold">
-          생활 패턴
-        </span>
-      </div>
+      <PatternTabs active="life" childId={child.id} />
 
       {list.length > 1 && (
         <div className="flex flex-wrap gap-2" aria-label="아이 고르기">

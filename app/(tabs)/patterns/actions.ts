@@ -11,3 +11,15 @@ export async function logPatternViewed(tab: "life") {
   const supabase = await createClient();
   await supabase.rpc("log_event", { event_name: "pattern_viewed", event_props: { tab } });
 }
+
+// 수유량 그래프를 열었을 때 (S32, 이벤트 pattern_opened)
+export async function logFeedingGraphOpened(range: number) {
+  if (range !== 7 && range !== 30) return;
+  const { user, member } = await getCurrentMember();
+  if (!user || !member) return;
+  const supabase = await createClient();
+  await supabase.rpc("log_event", {
+    event_name: "pattern_opened",
+    event_props: { graph: "feeding", range },
+  });
+}
