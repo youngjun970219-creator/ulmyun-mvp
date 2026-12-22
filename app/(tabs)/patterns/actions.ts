@@ -12,14 +12,15 @@ export async function logPatternViewed(tab: "life") {
   await supabase.rpc("log_event", { event_name: "pattern_viewed", event_props: { tab } });
 }
 
-// 수유량 그래프를 열었을 때 (S32, 이벤트 pattern_opened)
-export async function logFeedingGraphOpened(range: number) {
+// 그래프를 열었을 때 (이벤트 pattern_opened). feeding(S32) · sleep_diaper(S33)
+export async function logGraphOpened(graph: "feeding" | "sleep_diaper", range: number) {
+  if (graph !== "feeding" && graph !== "sleep_diaper") return;
   if (range !== 7 && range !== 30) return;
   const { user, member } = await getCurrentMember();
   if (!user || !member) return;
   const supabase = await createClient();
   await supabase.rpc("log_event", {
     event_name: "pattern_opened",
-    event_props: { graph: "feeding", range },
+    event_props: { graph, range },
   });
 }
