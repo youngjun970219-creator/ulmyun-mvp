@@ -64,6 +64,7 @@ export async function loadLetterDay(db: Db, householdId: string, day: string): P
       .select("id, nickname, birth_date, eats")
       .eq("household_id", householdId)
       .is("deleted_at", null)
+      .order("sort_order")
       .order("created_at"),
     db.from("members").select("user_id, display_name").eq("household_id", householdId),
     db

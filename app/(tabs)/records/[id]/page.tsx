@@ -61,7 +61,16 @@ async function RecordContent({
         .maybeSingle<RecordRow>()
     : { data: null };
 
-  if (!r || (HEALTH_KINDS.includes(r.kind) && !member.health_consent)) {
+  // 지운 아이의 기록은 옛 주소로도 보이지 않는다 (S59, Q40)
+  const { data: kid } = r?.child_id
+    ? await supabase
+        .from("children")
+        .select("nickname, deleted_at")
+        .eq("id", r.child_id)
+        .maybeSingle<{ nickname: string; deleted_at: string | null }>()
+    : { data: null };
+
+  if (!r || kid?.deleted_at || (HEALTH_KINDS.includes(r.kind) && !member.health_consent)) {
     return (
       <>
         <TextLink href="/today" className="-ml-2 self-start no-underline">
@@ -77,12 +86,10 @@ async function RecordContent({
     );
   }
 
-  const [{ data: kid }, { data: members }] = await Promise.all([
-    r.child_id
-      ? supabase.from("children").select("nickname").eq("id", r.child_id).maybeSingle<{ nickname: string }>()
-      : Promise.resolve({ data: null }),
-    supabase.from("members").select("user_id, display_name").returns<{ user_id: string; display_name: string }[]>(),
-  ]);
+  const { data: members } = await supabase
+    .from("members")
+    .select("user_id, display_name")
+    .returns<{ user_id: string; display_name: string }[]>();
   const nameOf = new Map((members ?? []).map((m) => [m.user_id, m.display_name]));
   const by = r.created_by === user.id ? "내가" : withSubject(nameOf.get(r.created_by) ?? "구성원");
   const editedBy = r.edited_by ? (r.edited_by === user.id ? "내가" : withSubject(nameOf.get(r.edited_by) ?? "구성원")) : null;

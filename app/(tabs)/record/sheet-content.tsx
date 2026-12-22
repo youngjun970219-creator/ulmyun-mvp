@@ -21,6 +21,8 @@ function readNow() {
   return Date.now();
 }
 
+type MedicineRow = { child_id: string; detail: Record<string, unknown> | null };
+
 // 기록하기 시트에 넣을 것 (S41a): 우리 집 아이들, 지금 고른 아이, 남은 이유식,
 // 진행 중인 수유(S16: 누가 시작했는지, 내가 시작했는지, 지금 쪽).
 // 같은 집 것만 읽힌다(RLS). 홈 버튼에서 열면 ?child=로 그 아이가 골라져 있다
@@ -56,7 +58,8 @@ export async function RecordSheetContent({
       .from("children")
       .select("id, nickname")
       .is("deleted_at", null)
-      .order("created_at", { ascending: true }),
+      .order("sort_order")
+      .order("created_at"),
     supabase
       .from("prepared_foods")
       .select("id, name, count")
@@ -107,16 +110,19 @@ export async function RecordSheetContent({
     member.health_consent
       ? supabase
           .from("records")
-          .select("detail")
+          .select("child_id, detail")
           .eq("kind", "medicine")
           .is("deleted_at", null)
           .order("started_at", { ascending: false })
           .limit(200)
-          .returns<{ detail: Record<string, unknown> | null }[]>()
-      : Promise.resolve({ data: [] as { detail: Record<string, unknown> | null }[] }),
+          .returns<MedicineRow[]>()
+      : Promise.resolve({ data: [] as MedicineRow[] }),
   ]);
   const medicines: SheetMedicine[] = [];
+  // 지운 아이의 기록에서는 약 이름을 가져오지 않는다 (S59)
+  const kidIds = new Set((kids ?? []).map((k) => k.id));
   for (const r of medicineRows ?? []) {
+    if (!kidIds.has(r.child_id)) continue;
     const name = r.detail?.name;
     const amount = r.detail?.amount;
     const unit = r.detail?.unit;
@@ -179,7 +185,8 @@ export async function RecordSheetContent({
         prepared_food_id: string | null;
         created_by: string;
       }>();
-    if (rec) {
+    // 지운 아이의 기록은 옛 주소로도 열리지 않는다 (S59)
+    if (rec && kidIds.has(rec.child_id)) {
       editing = {
         id: rec.id,
         childId: rec.child_id,

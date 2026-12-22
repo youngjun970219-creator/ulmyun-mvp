@@ -83,6 +83,7 @@ async function HomeContent() {
       )
       .eq("household_id", member.household_id)
       .is("deleted_at", null)
+      .order("sort_order")
       .order("created_at"),
     // 준비된 이유식 공용 목록 (S14, Q7). 0개는 오늘(한국 시간) 0이 된 것만 "다 먹었어요"로 남긴다 (S43)
     supabase

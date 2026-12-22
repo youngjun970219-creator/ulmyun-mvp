@@ -7,7 +7,9 @@ import { todayInKorea } from "@/lib/korea-date";
 import { ChildForm } from "../../child-form";
 import { PhotoField } from "../../photo-picker";
 import { childPhotoUrl } from "@/lib/child-photo";
+import { childOrderName } from "@/lib/child-order";
 import { returnPathFor } from "@/lib/return-to";
+import { ChildOrder, DeleteChild } from "./order-and-delete";
 
 export default function EditChildPage(props: PageProps<"/children/[id]/edit">) {
   return (
@@ -36,13 +38,26 @@ async function EditChildContent({
 
   // 행 단위 보안 때문에 다른 집 아이는 읽히지 않는다 → 없는 화면으로 처리
   const supabase = await createClient();
-  const { data: child } = await supabase
-    .from("children")
-    .select("id, nickname, birth_date, allergy_status, allergies, allergy_other, eats, photo_path")
-    .eq("id", id)
-    .is("deleted_at", null)
-    .maybeSingle();
+  const [{ data: child }, { data: siblings }] = await Promise.all([
+    supabase
+      .from("children")
+      .select("id, nickname, birth_date, sex, allergy_status, allergies, allergy_other, eats, photo_path")
+      .eq("id", id)
+      .is("deleted_at", null)
+      .maybeSingle(),
+    // 이 아이가 몇째인지 (S59)
+    supabase
+      .from("children")
+      .select("id")
+      .eq("household_id", member.household_id)
+      .is("deleted_at", null)
+      .order("sort_order")
+      .order("created_at")
+      .returns<{ id: string }[]>(),
+  ]);
   if (!child) notFound();
+  const order = (siblings ?? []).findIndex((c) => c.id === child.id);
+  const orderName = childOrderName(order, siblings?.length ?? 0);
 
   return (
     <>
@@ -57,6 +72,15 @@ async function EditChildContent({
           returnTo={returnTo}
         />
       </Card>
+      {orderName && (
+        <ChildOrder
+          childId={child.id}
+          orderName={orderName}
+          isFirst={order === 0}
+          isLast={order === (siblings?.length ?? 0) - 1}
+        />
+      )}
+      <DeleteChild childId={child.id} nickname={child.nickname} returnTo={returnTo} />
     </>
   );
 }

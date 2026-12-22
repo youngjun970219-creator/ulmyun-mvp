@@ -95,6 +95,9 @@ export async function saveChild(
   const supabase = await createClient();
 
   if (childId) {
+    // 성별은 고치기 화면에만 있다 (S59). 고르지 않으면 비워 둔다
+    const sex = formData.get("sex");
+    fields.sex = sex === "male" || sex === "female" ? sex : null;
     const { data, error } = await supabase
       .from("children")
       .update(fields)
@@ -140,6 +143,61 @@ export async function saveChild(
   revalidatePath("/", "layout");
   // 고치기는 연 곳으로(설정 → 설정, 시트·첫 화면 → 첫 화면, S38). 아이 추가는 첫 화면에서 새 아이를 보여 준다
   redirect(childId ? safeReturnPath(formData.get("return_to")) : "/");
+}
+
+// 아이 순서를 앞 · 뒤로 한 자리 (S59). 같은 집인지는 move_child()가 다시 확인한다
+export async function moveChild(
+  _prev: ChildFormState,
+  formData: FormData,
+): Promise<ChildFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const direction = formData.get("direction");
+  if (direction !== "up" && direction !== "down") return { status: "error", message: SAVE_FAILED };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("move_child", {
+    p_child_id: String(formData.get("child_id") ?? ""),
+    p_direction: direction,
+  });
+  if (error) return { status: "error", message: "순서를 바꾸지 못했어요. 잠시 후 다시 눌러 주세요." };
+  revalidatePath("/", "layout");
+  return { status: "idle" };
+}
+
+// 아이 지우기 (S59, Q40): 숨김 표시만 한다. 기록 · 사진은 DB에 남고 화면에서만 사라진다
+export async function deleteChild(
+  _prev: ChildFormState,
+  formData: FormData,
+): Promise<ChildFormState> {
+  const { user, member } = await getCurrentMember();
+  if (!user) redirect("/login");
+  if (!member) redirect("/start");
+
+  const childId = String(formData.get("child_id") ?? "");
+  const supabase = await createClient();
+  const { data: child } = await supabase
+    .from("children")
+    .select("nickname")
+    .eq("id", childId)
+    .maybeSingle<{ nickname: string }>();
+  const { data: deleted, error } = await supabase.rpc("delete_child", { p_child_id: childId });
+  if (error || !deleted) {
+    return { status: "error", message: "지우지 못했어요. 잠시 후 다시 눌러 주세요." };
+  }
+  // 테스트 숫자. 실패해도 지우기는 그대로 둔다
+  await supabase.rpc("log_event", {
+    event_name: "child_deleted",
+    event_props: { child_id: childId },
+  });
+  (await cookies()).set("toast", `${child?.nickname ?? "아이"} 정보를 지웠어요`, {
+    path: "/",
+    maxAge: 60,
+    sameSite: "lax",
+  });
+  revalidatePath("/", "layout");
+  redirect(safeReturnPath(formData.get("return_to")));
 }
 
 // 하준이 → 하준이를, 서아 → 서아를. 받침 있는 한글로 끝나면 "을", 한글이 아니면 "을(를)"

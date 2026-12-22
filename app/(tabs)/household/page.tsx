@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember, getHouseholdOwnerName } from "@/lib/household";
 import { shortAgeText } from "@/lib/age";
+import { childOrderName } from "@/lib/child-order";
 import { childPhotoUrl } from "@/lib/child-photo";
 import { todayInKorea } from "@/lib/korea-date";
 import { Card, Loading, Page, PageTitle } from "@/components/ui";
@@ -63,6 +64,7 @@ async function SettingsContent() {
         .select("id, nickname, birth_date, photo_path")
         .eq("household_id", member.household_id)
         .is("deleted_at", null)
+        .order("sort_order")
         .order("created_at"),
       getHouseholdOwnerName(member.household_id),
     ]);
@@ -80,8 +82,9 @@ async function SettingsContent() {
       {/* 아이: 누르면 고치기 화면, 저장하면 설정으로 돌아온다 */}
       <Card title="아이">
         <ul className="-mx-5 flex flex-col">
-          {(children ?? []).map((c) => {
+          {(children ?? []).map((c, i) => {
             const age = shortAgeText(c.birth_date, today);
+            const orderName = childOrderName(i, children?.length ?? 0);
             return (
               <li key={c.id} className="border-t border-line first:border-t-0">
                 <Link
@@ -93,6 +96,11 @@ async function SettingsContent() {
                     {c.nickname}
                     {age && <span className="font-normal text-muted"> · {age}</span>}
                   </span>
+                  {orderName && (
+                    <span className="shrink-0 rounded-full bg-soft px-3 py-1 text-sm text-muted">
+                      {orderName}
+                    </span>
+                  )}
                   <ChevronRight aria-hidden size={22} className="text-faint" />
                 </Link>
               </li>

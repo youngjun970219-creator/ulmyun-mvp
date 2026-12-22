@@ -13,6 +13,7 @@ type Child = {
   id: string;
   nickname: string;
   birth_date: string;
+  sex: string | null;
   allergy_status: string;
   allergies: string[] | null;
   allergy_other: string | null;
@@ -82,6 +83,36 @@ function NameAndBirthFields({ f, maxDate }: { f: Fields; maxDate: string }) {
         )}
       </label>
     </>
+  );
+}
+
+// 성별 (S59, 고치기 화면에만). 선택이라 "선택 안 함"이 있다
+function SexField({ child }: { child: Child }) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-base font-semibold">성별 (선택)</legend>
+      <div className="grid grid-cols-3 gap-2">
+        {[
+          { value: "male", label: "남아" },
+          { value: "female", label: "여아" },
+          { value: "", label: "선택 안 함" },
+        ].map((option) => (
+          <label
+            key={option.value}
+            className={`${choiceClass} justify-center gap-2 px-2 whitespace-nowrap`}
+          >
+            <input
+              type="radio"
+              name="sex"
+              value={option.value}
+              defaultChecked={(child.sex ?? "") === option.value}
+              className={checkClass}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -436,6 +467,7 @@ export function ChildForm({
       <input type="hidden" name="child_id" value={child.id} />
       <input type="hidden" name="return_to" value={returnTo} />
       <NameAndBirthFields f={f} maxDate={maxDate} />
+      <SexField child={child} />
       <EatsField f={f} showError={eatsTried} />
       {showAllergy && <AllergyField f={f} child={child} />}
       <ServerError state={state} />

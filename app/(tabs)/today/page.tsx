@@ -79,6 +79,7 @@ async function TodayContent({
       .from("children")
       .select("id, nickname")
       .is("deleted_at", null)
+      .order("sort_order")
       .order("created_at")
       .returns<{ id: string; nickname: string }[]>(),
     supabase.from("members").select("user_id, display_name").returns<{ user_id: string; display_name: string }[]>(),

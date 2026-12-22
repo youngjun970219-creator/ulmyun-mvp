@@ -10,6 +10,7 @@ export async function loadPatternChild(wanted: string | undefined) {
       .from("children")
       .select("id, nickname")
       .is("deleted_at", null)
+      .order("sort_order")
       .order("created_at")
       .returns<{ id: string; nickname: string }[]>(),
     cookies(),
