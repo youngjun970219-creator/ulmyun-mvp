@@ -247,7 +247,7 @@ export async function recordFeed(
     kind,
     recordId: saved.record_id,
     menu: saved.menu,
-    withFood: Boolean(foodId),
+    foodId,
     fedAt: startedAt ?? new Date(savedAt),
     savedAt,
     from: "sheet",

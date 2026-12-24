@@ -23,6 +23,15 @@ function koreaTime(date: Date) {
   }).format(date);
 }
 
+// 남은 양 (S74): 지금 개수를 사실로만. 고르지 않았거나 읽지 못하면 붙이지 않는다
+async function leftWord(foodId: string | null) {
+  if (!foodId) return "";
+  const supabase = await createClient();
+  const { data } = await supabase.from("prepared_foods").select("count").eq("id", foodId).maybeSingle();
+  if (!data) return "";
+  return data.count > 0 ? ` · ${data.count}개 남았어요` : " · 남은 건 없어요";
+}
+
 export async function afterFeedSaved(input: {
   householdId: string;
   userId: string;
@@ -31,7 +40,8 @@ export async function afterFeedSaved(input: {
   kind: FeedKind;
   recordId: string;
   menu: string | null;
-  withFood: boolean;
+  /** 준비된 이유식을 골랐으면 그 이유식. 알림에 남은 양을 붙인다 (S74) */
+  foodId: string | null;
   fedAt: Date;
   savedAt: number;
   from: FeedFrom;
@@ -47,22 +57,22 @@ export async function afterFeedSaved(input: {
       kind: input.kind,
       from: input.from,
       ...(input.timeChip ? { time_chip: input.timeChip } : {}),
-      with_food: input.withFood,
+      with_food: input.foodId !== null,
       delay_min: Math.max(0, Math.round((input.savedAt - input.fedAt.getTime()) / 60_000)),
     },
   });
 
-  // "아빠가 14:20에 하윤이에게 소고기죽을 먹였어요" (아이가 둘 이상이면 아이 이름)
+  // "아빠가 14:20에 하윤이에게 소고기죽을 먹였어요 · 2개 남았어요" (아이가 둘 이상이면 아이 이름, 준비된 이유식이면 남은 양)
   try {
-    const { data: kids } = await supabase
-      .from("children")
-      .select("id, nickname")
-      .is("deleted_at", null);
+    const [{ data: kids }, left] = await Promise.all([
+      supabase.from("children").select("id, nickname").is("deleted_at", null),
+      leftWord(input.foodId),
+    ]);
     const child = kids?.find((k) => k.id === input.childId);
     const toChild = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)}에게 ` : "";
     const what = input.menu ?? KIND_WORD[input.kind];
     return await notifyHousehold(input.householdId, input.userId, "puree_meal", {
-      body: `${withSubject(input.displayName)} ${koreaTime(input.fedAt)}에 ${toChild}${withObject(what)} 먹였어요`,
+      body: `${withSubject(input.displayName)} ${koreaTime(input.fedAt)}에 ${toChild}${withObject(what)} 먹였어요${left}`,
       url: "/",
       tag: `record-${input.recordId}`,
     });

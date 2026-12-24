@@ -120,7 +120,7 @@ export async function feedFromCard(_prev: FedState, formData: FormData): Promise
     kind: "puree",
     recordId: saved.record_id,
     menu: saved.menu,
-    withFood: true,
+    foodId,
     fedAt: new Date(savedAt),
     savedAt,
     from: "home_food_card",
