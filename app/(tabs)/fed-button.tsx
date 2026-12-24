@@ -2,6 +2,7 @@
 
 import { useActionState, useCallback, useEffect, useState } from "react";
 import { withObject } from "@/lib/names";
+import { ToastPill, toastTime } from "@/app/toast-pill";
 import { Sheet } from "@/components/sheet";
 import { buttonClass } from "@/components/ui";
 import { dropDuplicateFeed, feedFromCard, type FedState } from "./actions";
@@ -34,17 +35,18 @@ export function FedButton({
     dropDuplicateFeed(duplicateId).catch(() => {});
   }, [duplicateAt, duplicateId]);
 
-  // 결과가 올 때마다 3초 보여 준다
+  // 결과가 올 때마다 3초(두 줄이면 4.5초) 보여 준다
+  const notice = state.status === "ok" ? state.notice : null;
   const at = state.status === "idle" ? null : state.at;
   useEffect(() => {
     if (at === null) return;
     const show = setTimeout(() => setShownAt(at), 0);
-    const hide = setTimeout(() => setShownAt(null), 3000);
+    const hide = setTimeout(() => setShownAt(null), toastTime(notice));
     return () => {
       clearTimeout(show);
       clearTimeout(hide);
     };
-  }, [at]);
+  }, [at, notice]);
 
   return (
     <form action={action} className="shrink-0">
@@ -91,13 +93,11 @@ export function FedButton({
           aria-live="polite"
           className="pointer-events-none fixed inset-x-0 bottom-24 z-30 flex justify-center px-6"
         >
-          <p
-            className={`rounded-full px-5 py-3 font-medium text-on-action shadow-lg ${
-              state.status === "ok" ? "bg-ink" : "bg-coral-dark"
-            }`}
-          >
-            {state.status === "ok" ? `✓ ${withObject(state.name)} 먹였어요` : state.message}
-          </p>
+          <ToastPill
+            line={state.status === "ok" ? `${withObject(state.name)} 먹였어요` : state.message}
+            second={notice}
+            error={state.status === "error"}
+          />
         </div>
       )}
     </form>

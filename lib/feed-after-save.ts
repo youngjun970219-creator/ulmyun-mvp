@@ -2,9 +2,11 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { callingName, withAnd, withObject, withSubject } from "@/lib/names";
 import { notifyHousehold } from "@/lib/push";
+import { NOTIFY_FAILED, type NotifyResult } from "@/lib/push-notice";
 
 // 먹이기 기록을 저장한 뒤 할 일 (S41a 기록하기 시트 · S43 홈 [먹였어요]가 같이 쓴다)
 // 1) 테스트 숫자 record_created 2) 같은 집 사람에게 사실만 알림. 알림이 실패해도 기록은 그대로 둔다
+// 돌려주는 것 (S73): 누구에게 알림을 보냈는지
 
 export type FeedKind = "puree" | "meal" | "snack";
 export type FeedFrom = "sheet" | "home_food_card";
@@ -34,7 +36,7 @@ export async function afterFeedSaved(input: {
   savedAt: number;
   from: FeedFrom;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
 
   // 테스트 숫자 (Q13): 종류, 어디서 기록했나, 먹인 시각과 저장 시각의 차이(분)
@@ -59,13 +61,14 @@ export async function afterFeedSaved(input: {
     const child = kids?.find((k) => k.id === input.childId);
     const toChild = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)}에게 ` : "";
     const what = input.menu ?? KIND_WORD[input.kind];
-    await notifyHousehold(input.householdId, input.userId, "puree_meal", {
+    return await notifyHousehold(input.householdId, input.userId, "puree_meal", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.fedAt)}에 ${toChild}${withObject(what)} 먹였어요`,
       url: "/",
       tag: `record-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 먹이기 기록 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -96,7 +99,7 @@ export async function afterTimerStarted(input: {
   startedAt: Date;
   savedAt: number;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   // 테스트 숫자: 기록 하나가 생긴 것 (S41b mode ongoing) + 타이머 시작
   await supabase.rpc("log_event", {
@@ -124,13 +127,14 @@ export async function afterTimerStarted(input: {
 
   // "엄마가 14:00에 하윤이에게 모유 수유를 시작했어요" / "아빠가 15:10에 분유를 시작했어요"
   try {
-    await notifyHousehold(input.householdId, input.userId, input.kind, {
+    return await notifyHousehold(input.householdId, input.userId, input.kind, {
       body: `${withSubject(input.displayName)} ${koreaTime(input.startedAt)}에 ${await toChildWord(input.childId)}${withObject(TIMER_WORD[input.kind])} 시작했어요`,
       url: "/",
       tag: `timer-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 수유 시작 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -155,7 +159,7 @@ export async function afterTimerEnded(input: {
   startedBy: string;
   /** 분유 ml (S17) */
   ml?: number | null;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   const samePerson = input.startedBy === input.userId;
   await supabase.rpc("log_event", {
@@ -190,13 +194,14 @@ export async function afterTimerEnded(input: {
       : input.kind === "formula"
         ? `${withSubject(input.displayName)} ${toChild}${input.ml ? `분유 ${input.ml}ml를` : "분유를"} 먹였어요 ${range}`
         : `${withSubject(input.displayName)} ${toChild}${withObject(TIMER_WORD[input.kind])} 끝냈어요 ${range}`;
-    await notifyHousehold(input.householdId, input.userId, input.kind, {
+    return await notifyHousehold(input.householdId, input.userId, input.kind, {
       body,
       url: "/",
       tag: `timer-end-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 수유 끝 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -215,7 +220,7 @@ export async function afterFinishedFeedSaved(input: {
   endedAt: Date;
   savedAt: number;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   await supabase.rpc("log_event", {
     event_name: "record_created",
@@ -239,13 +244,14 @@ export async function afterFinishedFeedSaved(input: {
       input.kind === "formula"
         ? `${input.ml ? `분유 ${input.ml}ml를` : "분유를"} 먹였어요`
         : "모유 수유를 했어요";
-    await notifyHousehold(input.householdId, input.userId, input.kind, {
+    return await notifyHousehold(input.householdId, input.userId, input.kind, {
       body: `${withSubject(input.displayName)} ${range}에 ${toChild}${what}`,
       url: "/",
       tag: `record-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 다 먹었어요 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -266,7 +272,7 @@ export async function afterDiaperSaved(input: {
   at: Date;
   savedAt: number;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   await supabase.rpc("log_event", {
     event_name: "record_created",
@@ -287,13 +293,14 @@ export async function afterDiaperSaved(input: {
     const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
     const child = kids?.find((k) => k.id === input.childId);
     const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
-    await notifyHousehold(input.householdId, input.userId, "diaper", {
+    return await notifyHousehold(input.householdId, input.userId, "diaper", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}기저귀를 갈았어요 (${DIAPER_WORD[input.type]})`,
       url: "/",
       tag: `record-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 기저귀 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -317,7 +324,7 @@ export async function afterMedicineSaved(input: {
   at: Date;
   savedAt: number;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   await supabase.rpc("log_event", {
     event_name: "record_created",
@@ -336,13 +343,14 @@ export async function afterMedicineSaved(input: {
     const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
     const child = kids?.find((k) => k.id === input.childId);
     const toWhom = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)}에게 ` : "";
-    await notifyHousehold(input.householdId, input.userId, "medicine", {
+    return await notifyHousehold(input.householdId, input.userId, "medicine", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${toWhom}${input.label}${input.objectParticle} 먹였어요`,
       url: "/",
       tag: `record-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 투약 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -362,7 +370,7 @@ export async function afterSleepStarted(input: {
   startedAt: Date;
   savedAt: number;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   const delay = Math.max(0, Math.round((input.savedAt - input.startedAt.getTime()) / 60_000));
   await supabase.rpc("log_event", {
@@ -381,13 +389,14 @@ export async function afterSleepStarted(input: {
     event_props: { record_id: input.recordId, kind: "sleep", delay_min: delay },
   });
   try {
-    await notifyHousehold(input.householdId, input.userId, "sleep", {
+    return await notifyHousehold(input.householdId, input.userId, "sleep", {
       body: `${await childSubject(input.childId)} ${koreaTime(input.startedAt)}에 잠들었어요 (${input.displayName})`,
       url: "/",
       tag: `sleep-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 잠 시작 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -400,7 +409,7 @@ export async function afterSleepEnded(input: {
   startedAt: Date;
   endedAt: Date;
   startedBy: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   await supabase.rpc("log_event", {
     event_name: "timer_ended",
@@ -413,13 +422,14 @@ export async function afterSleepEnded(input: {
     },
   });
   try {
-    await notifyHousehold(input.householdId, input.userId, "sleep", {
+    return await notifyHousehold(input.householdId, input.userId, "sleep", {
       body: `${await childSubject(input.childId)} ${koreaTime(input.endedAt)}에 깼어요 (${input.displayName})`,
       url: "/",
       tag: `sleep-end-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 잠 끝 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -444,7 +454,7 @@ export async function afterActivitySaved(input: {
   at: Date;
   savedAt: number;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   await supabase.rpc("log_event", {
     event_name: "record_created",
@@ -468,13 +478,14 @@ export async function afterActivitySaved(input: {
     const name = callingName(child?.nickname ?? "아이");
     const sentence = (ACTIVITY_SENTENCE[input.type] ?? ACTIVITY_SENTENCE.other)(name);
     const minutes = input.minutes ? ` (${input.minutes}분)` : "";
-    await notifyHousehold(input.householdId, input.userId, "activity", {
+    return await notifyHousehold(input.householdId, input.userId, "activity", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${sentence}${minutes}`,
       url: "/",
       tag: `record-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 활동 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -489,7 +500,7 @@ export async function afterNoteSaved(input: {
   at: Date;
   savedAt: number;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   await supabase.rpc("log_event", {
     event_name: "record_created",
@@ -507,13 +518,14 @@ export async function afterNoteSaved(input: {
     const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
     const child = kids?.find((k) => k.id === input.childId);
     const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
-    await notifyHousehold(input.householdId, input.userId, "note", {
+    return await notifyHousehold(input.householdId, input.userId, "note", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}노트를 남겼어요`,
       url: "/",
       tag: `record-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 노트 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -532,7 +544,7 @@ export async function afterGrowthSaved(input: {
   at: Date;
   savedAt: number;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   await supabase.rpc("log_event", {
     event_name: "record_created",
@@ -551,13 +563,14 @@ export async function afterGrowthSaved(input: {
     const child = kids?.find((k) => k.id === input.childId);
     const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
     const what = input.measured.map((m) => GROWTH_WORD[m]).join("·");
-    await notifyHousehold(input.householdId, input.userId, "growth", {
+    return await notifyHousehold(input.householdId, input.userId, "growth", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}${withObject(what)} 쟀어요`,
       url: "/",
       tag: `record-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 성장 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }
 
@@ -571,7 +584,7 @@ export async function afterTemperatureSaved(input: {
   at: Date;
   savedAt: number;
   timeChip?: string;
-}) {
+}): Promise<NotifyResult> {
   const supabase = await createClient();
   await supabase.rpc("log_event", {
     event_name: "record_created",
@@ -588,12 +601,13 @@ export async function afterTemperatureSaved(input: {
     const { data: kids } = await supabase.from("children").select("id, nickname").is("deleted_at", null);
     const child = kids?.find((k) => k.id === input.childId);
     const whose = (kids?.length ?? 0) > 1 && child ? `${callingName(child.nickname)} ` : "";
-    await notifyHousehold(input.householdId, input.userId, "temperature", {
+    return await notifyHousehold(input.householdId, input.userId, "temperature", {
       body: `${withSubject(input.displayName)} ${koreaTime(input.at)}에 ${whose}체온을 쟀어요 (${input.celsius.toFixed(1)}℃)`,
       url: "/",
       tag: `record-${input.recordId}`,
     });
   } catch (e) {
     console.error("[push] 체온 알림 실패", e);
+    return NOTIFY_FAILED;
   }
 }

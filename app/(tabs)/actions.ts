@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { afterFeedSaved } from "@/lib/feed-after-save";
 import { findDuplicate } from "@/lib/find-duplicate";
+import { notifyText } from "@/lib/push-notice";
 import {
   SELECTED_CHILD_COOKIE,
   SELECTED_CHILD_MAX_AGE,
@@ -64,7 +65,8 @@ export async function logPatternOpened(kind: "sleep" | "feed" | "diaper") {
 
 export type FedState =
   | { status: "idle" }
-  | { status: "ok"; name: string; at: number }
+  // notice (S73): 누구에게 알림을 보냈는지
+  | { status: "ok"; name: string; notice: string | null; at: number }
   // 방금 다른 사람이 남긴 이유식이 있다 (S71): 저장하지 않고 묻는다
   | { status: "duplicate"; message: string; recordId: string; at: number }
   | { status: "error"; message: string; at: number };
@@ -110,7 +112,7 @@ export async function feedFromCard(_prev: FedState, formData: FormData): Promise
   if (error || !saved) return { status: "error", message: "저장하지 못했어요. 잠시 후 다시 눌러 주세요.", at };
 
   const savedAt = Date.now();
-  await afterFeedSaved({
+  const notified = await afterFeedSaved({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -125,7 +127,7 @@ export async function feedFromCard(_prev: FedState, formData: FormData): Promise
   });
 
   refresh();
-  return { status: "ok", name: saved.menu ?? "이유식", at: savedAt };
+  return { status: "ok", name: saved.menu ?? "이유식", notice: notifyText(notified), at: savedAt };
 }
 
 // 홈 [먹였어요] 겹침 안내에서 [그만두기]를 골랐을 때 (S71). 아무것도 저장하지 않는다

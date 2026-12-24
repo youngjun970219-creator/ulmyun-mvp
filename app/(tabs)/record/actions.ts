@@ -21,6 +21,8 @@ import {
   afterTimerEnded,
   afterTimerStarted,
 } from "@/lib/feed-after-save";
+import { notifyText, type NotifyResult } from "@/lib/push-notice";
+import { setToast } from "@/lib/toast";
 import { SELECTED_CHILD_COOKIE, SELECTED_CHILD_MAX_AGE } from "@/lib/selected-child";
 import { koreaDayOfIso, koreaLocalMinute } from "@/lib/record-text";
 import {
@@ -163,7 +165,7 @@ export async function recordFeed(
     if (error?.code === "22008") return { status: "error", message: FUTURE };
     const saved = Array.isArray(data) ? data[0] : null;
     if (error || !saved) return { status: "error", message: SAVE_FAILED };
-    await afterFinishedFeedSaved({
+    const notified = await afterFinishedFeedSaved({
       householdId: member.household_id,
       userId: user.id,
       displayName: member.display_name,
@@ -177,7 +179,7 @@ export async function recordFeed(
       savedAt: Date.now(),
       timeChip: chip,
     });
-    return goHome(childId);
+    return goHome(childId, notified);
   }
 
   // 모유(S16) · 분유(S17) [먹는 중]: 시작만 남긴다. 끝은 진행 중 표시의 [끝]에서.
@@ -202,7 +204,7 @@ export async function recordFeed(
     if (error?.code === "23505") return { status: "error", message: `${TIMER_RUNNING_MESSAGE}.` };
     const started = Array.isArray(data) ? data[0] : null;
     if (error || !started) return { status: "error", message: SAVE_FAILED };
-    await afterTimerStarted({
+    const notified = await afterTimerStarted({
       householdId: member.household_id,
       userId: user.id,
       displayName: member.display_name,
@@ -220,7 +222,7 @@ export async function recordFeed(
         event_props: { record_id: sleeping.id, kind: "sleep", by: "feed_start", feed_record_id: started.record_id },
       });
     }
-    return goHome(childId);
+    return goHome(childId, notified);
   }
 
   const { data, error } = await supabase.rpc("record_feed", {
@@ -237,7 +239,7 @@ export async function recordFeed(
   if (error || !saved) return { status: "error", message: SAVE_FAILED };
 
   const savedAt = Date.now();
-  await afterFeedSaved({
+  const notified = await afterFeedSaved({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -251,7 +253,7 @@ export async function recordFeed(
     from: "sheet",
     timeChip: chip,
   });
-  return goHome(childId);
+  return goHome(childId, notified);
 }
 
 // 시각 (S41a): 빠른 칩이면 저장하는 순간에서 N분 전, 휠이면 고른 한국 시각. "지금"은 null(DB가 지금 시각을 쓴다)
@@ -417,7 +419,7 @@ export async function recordDiaper(
   const saved = Array.isArray(data) ? data[0] : null;
   if (error || !saved) return { status: "error", message: SAVE_FAILED };
 
-  await afterDiaperSaved({
+  const notified = await afterDiaperSaved({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -431,7 +433,7 @@ export async function recordDiaper(
     savedAt: Date.now(),
     timeChip: chip,
   });
-  return goHome(childId);
+  return goHome(childId, notified);
 }
 
 // ── 투약 (S23) ─────────────────────────────
@@ -500,7 +502,7 @@ export async function recordMedicine(
   const saved = Array.isArray(data) ? data[0] : null;
   if (error || !saved) return { status: "error", message: SAVE_FAILED };
 
-  await afterMedicineSaved({
+  const notified = await afterMedicineSaved({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -516,7 +518,7 @@ export async function recordMedicine(
     savedAt: Date.now(),
     timeChip: chip,
   });
-  return goHome(childId);
+  return goHome(childId, notified);
 }
 
 // ── 활동 · 노트 (S25, Q22). 같은 집 구성원 누구나 (건강 정보 아님) ─────────
@@ -568,7 +570,7 @@ export async function recordActivity(
   const saved = Array.isArray(data) ? data[0] : null;
   if (error || !saved) return { status: "error", message: SAVE_FAILED };
 
-  await afterActivitySaved({
+  const notified = await afterActivitySaved({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -580,7 +582,7 @@ export async function recordActivity(
     savedAt: Date.now(),
     timeChip: chip,
   });
-  return goHome(childId);
+  return goHome(childId, notified);
 }
 
 export async function recordNote(
@@ -614,7 +616,7 @@ export async function recordNote(
   const saved = Array.isArray(data) ? data[0] : null;
   if (error || !saved) return { status: "error", message: SAVE_FAILED };
 
-  await afterNoteSaved({
+  const notified = await afterNoteSaved({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -625,7 +627,7 @@ export async function recordNote(
     savedAt: Date.now(),
     timeChip: chip,
   });
-  return goHome(childId);
+  return goHome(childId, notified);
 }
 
 // ── 체온 (S30d, Q51): °C 소수 한 자리 · 시각 · 메모. 잰 곳은 받지 않는다. 건강 정보에 동의한 사람만 ─────
@@ -670,7 +672,7 @@ export async function recordTemperature(
   const saved = Array.isArray(data) ? data[0] : null;
   if (error || !saved) return { status: "error", message: SAVE_FAILED };
 
-  await afterTemperatureSaved({
+  const notified = await afterTemperatureSaved({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -681,7 +683,7 @@ export async function recordTemperature(
     savedAt: Date.now(),
     timeChip: chip,
   });
-  return goHome(childId);
+  return goHome(childId, notified);
 }
 
 // ── 성장 (S24): 키 · 몸무게 · 머리둘레 중 잰 것만(하나 이상) · 시각 · 메모. 건강 정보에 동의한 사람만 ─────
@@ -739,7 +741,7 @@ export async function recordGrowth(
   const saved = Array.isArray(data) ? data[0] : null;
   if (error || !saved) return { status: "error", message: SAVE_FAILED };
 
-  await afterGrowthSaved({
+  const notified = await afterGrowthSaved({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -750,10 +752,13 @@ export async function recordGrowth(
     savedAt: Date.now(),
     timeChip: chip,
   });
-  return goHome(childId);
+  return goHome(childId, notified);
 }
 
-async function goHome(childId: string): Promise<never> {
+// notified (S73): 새로 남긴 기록이면 누구에게 알림을 보냈는지 홈 아래에 한 번 보여 준다. 고치기는 알림이 없으므로 넘기지 않는다
+async function goHome(childId: string, notified?: NotifyResult): Promise<never> {
+  const notice = notified && notifyText(notified);
+  if (notice) await setToast("기록했어요", notice);
   (await cookies()).set(SELECTED_CHILD_COOKIE, childId, {
     path: "/",
     maxAge: SELECTED_CHILD_MAX_AGE,
@@ -815,7 +820,7 @@ export async function endTimer(
   if (error || !ended) return { status: "error", message: SAVE_FAILED };
 
   const stay = formData.get("stay") === "1";
-  await afterTimerEnded({
+  const notified = await afterTimerEnded({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -832,7 +837,7 @@ export async function endTimer(
     refresh();
     return { status: "idle" };
   }
-  return goHome(ended.child_id);
+  return goHome(ended.child_id, notified);
 }
 
 // ── 수면 시작 · 끝 (S22) ─────────────────────────────
@@ -867,7 +872,7 @@ export async function startSleep(
   const started = Array.isArray(data) ? data[0] : null;
   if (error || !started) return { status: "error", message: SAVE_FAILED };
 
-  await afterSleepStarted({
+  const notified = await afterSleepStarted({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -877,7 +882,7 @@ export async function startSleep(
     savedAt: Date.now(),
     timeChip: chip,
   });
-  return goHome(childId);
+  return goHome(childId, notified);
 }
 
 export async function endSleep(
@@ -895,7 +900,7 @@ export async function endSleep(
   if (error?.code === "42501") return { status: "error", message: TIMER_GONE };
   if (error || !ended) return { status: "error", message: SAVE_FAILED };
 
-  await afterSleepEnded({
+  const notified = await afterSleepEnded({
     householdId: member.household_id,
     userId: user.id,
     displayName: member.display_name,
@@ -905,7 +910,7 @@ export async function endSleep(
     endedAt: new Date(ended.ended_at),
     startedBy: ended.created_by,
   });
-  return goHome(ended.child_id);
+  return goHome(ended.child_id, notified);
 }
 
 // ── 기록 고치기 · 지우기 (S26, Q11): 같은 집 누구나, 언제든. 알림은 보내지 않는다 ─────────────

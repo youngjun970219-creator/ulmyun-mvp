@@ -27,3 +27,10 @@ export function withObject(name: string) {
   if (code < 0xac00 || code > 0xd7a3) return `${name}을(를)`;
   return (code - 0xac00) % 28 === 0 ? `${name}를` : `${name}을`;
 }
+
+// "~은/는": 아빠 → 아빠는, 선생님 → 선생님은. 한글로 끝나지 않으면 "은(는)"
+export function withTopic(name: string) {
+  const code = name.charCodeAt(name.length - 1);
+  if (code < 0xac00 || code > 0xd7a3) return `${name}은(는)`;
+  return (code - 0xac00) % 28 === 0 ? `${name}는` : `${name}은`;
+}

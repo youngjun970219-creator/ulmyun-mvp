@@ -1,13 +1,14 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/household";
 import { todayInKorea } from "@/lib/korea-date";
 import { withSubject } from "@/lib/names";
 import { notifyHousehold } from "@/lib/push";
+import { NOTIFY_FAILED, notifyText } from "@/lib/push-notice";
+import { setToast } from "@/lib/toast";
 import { FOOD_COUNT_MAX, FOOD_NAME_MAX } from "@/lib/prepared-foods";
 
 export type FoodFormState =
@@ -70,8 +71,9 @@ export async function savePreparedFood(
   });
 
   // 사실만 알린다 (지킬 것 3). 알림이 실패해도 저장은 그대로 둔다
+  let notified = NOTIFY_FAILED;
   try {
-    await notifyHousehold(member.household_id, user.id, "food_prepared", {
+    notified = await notifyHousehold(member.household_id, user.id, "food_prepared", {
       body: `${withSubject(member.display_name)} ${name} ${count}개를 만들어 뒀어요`,
       url: "/foods",
       tag: `food-${data.id}`,
@@ -80,11 +82,7 @@ export async function savePreparedFood(
     console.error("[push] 만든 이유식 알림 실패", e);
   }
 
-  (await cookies()).set("toast", `${name} ${count}개를 남겼어요`, {
-    path: "/",
-    maxAge: 60,
-    sameSite: "lax",
-  });
+  await setToast(`${name} ${count}개를 남겼어요`, notifyText(notified));
   redirect("/foods");
 }
 

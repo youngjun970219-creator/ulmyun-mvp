@@ -46,7 +46,7 @@ async function SettingsContent() {
   if (!member) redirect("/start");
 
   const supabase = await createClient();
-  const [{ data: household }, { data: members }, { data: children }, ownerName] =
+  const [{ data: household }, { data: members }, { data: children }, ownerName, { data: pushPeople }] =
     await Promise.all([
       supabase
         .from("households")
@@ -67,7 +67,12 @@ async function SettingsContent() {
         .order("sort_order")
         .order("created_at"),
       getHouseholdOwnerName(member.household_id),
+      // 구성원마다 알림 받는 기기가 있는지 (S73). 읽지 못하면 켜짐 · 꺼짐을 적지 않는다
+      supabase.rpc("household_push_status"),
     ]);
+  const pushOn = new Map(
+    ((pushPeople ?? []) as { user_id: string; endpoints: string[] }[]).map((p) => [p.user_id, p.endpoints.length > 0]),
+  );
   const today = todayInKorea();
 
   // 링크 앞부분은 지금 열린 주소(로컬이면 localhost, 배포면 Vercel 주소)를 그대로 쓴다
@@ -141,8 +146,11 @@ async function SettingsContent() {
                   {m.user_id === user.id && <span className="ml-1 text-sm text-muted">(나)</span>}
                 </span>
               </span>
-              <span className="text-sm text-muted">
+              <span className="shrink-0 text-right text-sm text-muted">
                 {joinedDate.format(new Date(m.joined_at))} 들어옴
+                {pushOn.has(m.user_id) && (
+                  <span className="block">알림 {pushOn.get(m.user_id) ? "켜짐" : "꺼짐"}</span>
+                )}
               </span>
             </li>
           ))}

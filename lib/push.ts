@@ -3,6 +3,7 @@ import { sendNotification, setVapidDetails, WebPushError, type PushSubscription 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { PushKind } from "@/lib/push-kinds";
+import { NOTIFY_FAILED, NOTIFY_NONE, type NotifyResult } from "@/lib/push-notice";
 
 // 웹 푸시 보내기 (S6). 개인 키(VAPID_PRIVATE_KEY)는 서버에만 있다.
 // 연락처(subject)에는 개인 이메일 대신 서비스 주소를 쓴다.
@@ -22,13 +23,15 @@ function configure() {
 export type PushMessage = { body: string; url?: string; tag?: string };
 export type PushTarget = { endpoint: string; p256dh: string; auth: string };
 
-// 여러 구독에 보낸다. 없어진 구독(404·410)은 removeGone으로 지운다. 보낸 수를 돌려준다
-async function sendAll(
+// 여러 구독에 보낸다. 없어진 구독(404·410)은 removeGone으로 지운다. 보낸 기기와 없어진 기기 주소를 돌려준다
+async function deliver(
   targets: PushTarget[],
   message: PushMessage,
   removeGone: (endpoint: string) => PromiseLike<unknown>,
 ) {
-  if (!configure() || targets.length === 0) return 0;
+  const sent = new Set<string>();
+  const gone = new Set<string>();
+  if (!configure() || targets.length === 0) return { sent, gone };
   const payload = JSON.stringify({ title: "울면출동", ...message });
 
   const results = await Promise.allSettled(
@@ -42,50 +45,71 @@ async function sendAll(
     }),
   );
 
-  let sent = 0;
   await Promise.all(
     results.map(async (result, i) => {
       if (result.status === "fulfilled") {
-        sent += 1;
+        sent.add(targets[i].endpoint);
         return;
       }
       const error = result.reason;
       if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410)) {
+        gone.add(targets[i].endpoint);
         await removeGone(targets[i].endpoint);
       } else {
         console.error("[push] 보내기 실패", error instanceof WebPushError ? error.statusCode : error);
       }
     }),
   );
-  return sent;
+  return { sent, gone };
+}
+
+// 보낸 수만 필요할 때
+async function sendAll(...args: Parameters<typeof deliver>) {
+  return (await deliver(...args)).sent.size;
 }
 
 // 공통 함수: 지금 로그인한 사람(기록을 남긴 사람)을 뺀 같은 집 구성원 모두에게 보낸다 (Q10)
 // 뒤 슬라이스(기록 저장)가 쓴다. 알림이 실패해도 기록 저장은 그대로 둔다.
 // householdId·exceptUserId는 호출하는 쪽 확인용이고, 실제 대상은 DB 함수가 로그인한 사람 기준으로 고른다
 // kind (S7): 그 종류를 끈 사람은 DB 함수가 뺀다
+// 돌려주는 것 (S73): 누구에게 보냈고, 누가 알림을 안 켰는지. 저장한 사람에게 보여 준다
 export async function notifyHousehold(
   householdId: string,
   exceptUserId: string,
   kind: PushKind,
   message: PushMessage,
-) {
+): Promise<NotifyResult> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user || user.id !== exceptUserId) return 0;
+  if (!user || user.id !== exceptUserId) return NOTIFY_NONE;
   const { data: member } = await supabase
     .from("members")
     .select("household_id")
     .eq("user_id", user.id)
     .maybeSingle();
-  if (member?.household_id !== householdId) return 0;
+  if (member?.household_id !== householdId) return NOTIFY_NONE;
 
-  const { data: targets } = await supabase.rpc("household_push_targets", { p_kind: kind });
-  return sendAll(targets ?? [], message, (endpoint) =>
+  const [{ data: targets, error }, { data: people }] = await Promise.all([
+    supabase.rpc("household_push_targets", { p_kind: kind }),
+    supabase.rpc("household_push_status", { p_kind: kind }),
+  ]);
+  if (error) return NOTIFY_FAILED;
+  const { sent, gone } = await deliver(targets ?? [], message, (endpoint) =>
     supabase.rpc("remove_push_subscription", { p_endpoint: endpoint }),
   );
+
+  const result: NotifyResult = { sent: [], off: [], failed: [] };
+  for (const person of (people ?? []) as { user_id: string; display_name: string; endpoints: string[] }[]) {
+    if (person.user_id === user.id) continue;
+    // 없어진 구독(앱을 지웠거나 알림을 끈 기기)은 알림을 켜지 않은 것으로 본다
+    const alive = person.endpoints.filter((e) => !gone.has(e));
+    if (alive.length === 0) result.off.push(person.display_name);
+    else if (alive.some((e) => sent.has(e))) result.sent.push(person.display_name);
+    else result.failed.push(person.display_name);
+  }
+  return result;
 }
 
 // 나에게 보내기: 내 모든 기기 구독
