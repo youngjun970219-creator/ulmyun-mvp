@@ -44,7 +44,7 @@ export type ChildStatus = {
     /** 재운 사람 (S22) */
     by: string | null;
   } | null;
-  medicine: { at: string; name: string | null; isToday: boolean } | null;
+  medicine: { at: string; name: string | null } | null;
 };
 
 export const EMPTY_STATUS: ChildStatus = {
@@ -201,7 +201,6 @@ export async function getChildrenStatus(
       status.medicine = {
         at: row.started_at,
         name: typeof detail.name === "string" ? detail.name : null,
-        isToday: new Date(row.started_at) >= todayStart,
       };
     }
   }

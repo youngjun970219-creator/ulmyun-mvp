@@ -15,10 +15,12 @@ import type { ChildStatus, FeedStatus } from "@/lib/child-status";
 import { MILK_KINDS } from "@/lib/milk-kinds";
 import { useNow } from "@/lib/use-now";
 import { agoText, durationText, elapsedText, sinceText } from "@/lib/elapsed";
+import { pastDayWord } from "@/lib/korea-date";
 
 // 홈 아이 카드 (S40, docs/11 3-2). 넘겨받는 사람이 묻지 않고 본다 (지킬 것 1)
 // - 기록에 있는 사실만 쓴다. 기록이 없으면 "아직 없어요", 잠 기록이 없으면 배지를 숨긴다 (C10)
 // - 지난 시간만 보여 준다. "다음 ~", 경고 색 없음 (지킬 것 3)
+// - 오늘 기록이 없는 칸은 "오늘 아직 없어요", 마지막 기록은 작게 "마지막: 어제 16:03 (21시간 전)" (S75)
 // - 지난 시간은 1분마다 화면에서 다시 센다(서버를 다시 부르지 않음)
 
 const FEED_LABEL: Record<string, string> = {
@@ -84,13 +86,21 @@ export function ChildCard({
   const milkRecent = milk && now - new Date(milk.startedAt).getTime() < 24 * 60 * 60_000;
   const milkLine = feed && !lastIsMilk && (drinksMilk || milkRunning || milkRecent) ? milk : null;
 
-  // 상태 배지: 진행 중인 잠 → 진행 중인 수유 → 마지막 잠이 끝난 뒤. 그 밖에는 숨긴다
+  // 지난 날의 기록인지 (S75). 진행 중인 수유 · 잠은 어제 시작했어도 지금 일이다. 끝난 것은 끝난 시각으로 본다
+  const feedPast =
+    feed && !(lastIsMilk && !feed.endedAt) ? lastLine(feed.endedAt ?? feed.startedAt, now) : null;
+  const diaperPast = diaper ? lastLine(diaper.at, now) : null;
+  const sleepPast = sleep?.endedAt ? lastLine(sleep.endedAt, now) : null;
+  const medicinePast = medicine ? lastLine(medicine.at, now) : null;
+  const milkDay = milkLine?.endedAt ? pastDayWord(milkLine.endedAt, now) : null;
+
+  // 상태 배지: 진행 중인 잠 → 진행 중인 수유 → 오늘 깬 잠. 그 밖에는 숨긴다
   const badge =
     sleep && !sleep.endedAt
       ? `자는 중 · ${sinceText(sleep.startedAt, now)}`
       : milkRunning
         ? `수유 중 · ${sinceText(milk.startedAt, now)}`
-        : sleep?.endedAt
+        : sleep?.endedAt && !sleepPast
           ? `깬 지 ${elapsedText(sleep.endedAt, now)}`
           : null;
 
@@ -145,7 +155,8 @@ export function ChildCard({
               ? feedAgo(feed, now)
               : null
           }
-          small={feed ? feedText(feed) : null}
+          small={feed ? (feedPast ? feedWhat(feed) : feedText(feed)) : null}
+          past={feedPast}
           failed={statusFailed}
         />
         <StatusCell
@@ -157,6 +168,7 @@ export function ChildCard({
               ? `${diaper.type ? DIAPER_LABEL[diaper.type] : "기저귀"}${diaper.by ? ` · ${diaper.by}` : ""}`
               : null
           }
+          past={diaperPast}
           failed={statusFailed}
         />
         <StatusCell
@@ -174,10 +186,11 @@ export function ChildCard({
             // 끝난 잠: "13:10~14:30 · 오늘 2시간 10분" / 자는 중: "시작: 엄마" (S22). 다음 잠 예측은 쓰지 않는다
             sleep
               ? sleep.endedAt
-                ? `${koreaTime(sleep.startedAt)}~${koreaTime(sleep.endedAt)} · 오늘 ${durationText(sleep.todayMinutes)}`
+                ? `${koreaTime(sleep.startedAt)}~${koreaTime(sleep.endedAt)}${sleepPast || !sleep.todayMinutes ? "" : ` · 오늘 ${durationText(sleep.todayMinutes)}`}`
                 : `시작: ${sleep.by ?? "구성원"}`
               : null
           }
+          past={sleepPast}
           failed={statusFailed}
         />
         <StatusCell
@@ -186,13 +199,8 @@ export function ChildCard({
           // 약 칸을 누르면 약 시트 (S23). 건강 정보에 동의한 사람만 남길 수 있어 그때만 잇는다
           href={healthConsent ? `/record?child=${childId}&kind=medicine` : undefined}
           big={medicine ? agoText(medicine.at, now) : null}
-          small={
-            medicine
-              ? medicine.isToday
-                ? (medicine.name ?? "약")
-                : "오늘 없음"
-              : null
-          }
+          small={medicine ? (medicine.name ?? "약") : null}
+          past={medicinePast}
           failed={statusFailed}
         />
       </ul>
@@ -206,7 +214,7 @@ export function ChildCard({
             <span className="shrink-0 text-sm font-semibold text-muted">마지막 수유</span>
             <span className="font-bold">{feedAgo(milkLine, now)}</span>
           </span>
-          <span className="text-xs break-keep text-muted">{feedText(milkLine)}</span>
+          <span className="text-xs break-keep text-muted">{milkDay && `${milkDay} `}{feedText(milkLine)}</span>
         </Link>
       )}
 
@@ -236,6 +244,13 @@ function feedAgo(feed: FeedStatus, now: number) {
   return MILK_KINDS.includes(feed.kind)
     ? sinceText(feed.startedAt, now)
     : agoText(feed.startedAt, now);
+}
+
+// 지난 날의 마지막 기록: "어제 16:03" · "21시간 전". 그보다 전이면 날짜만 "12월 15일". 오늘 것이면 null (S75)
+type PastLine = { when: string; ago: string };
+function lastLine(iso: string, now: number): PastLine | null {
+  const day = pastDayWord(iso, now);
+  return day ? { when: day === "어제" ? `${day} ${koreaTime(iso)}` : day, ago: agoText(iso, now) } : null;
 }
 
 const SIDE_WORD = { left: "왼쪽", right: "오른쪽" } as const;
@@ -280,12 +295,20 @@ function feedText(feed: FeedStatus) {
   return `${name}${by}${today}`;
 }
 
+// 지난 날의 먹이기: 시각은 윗줄에 있으니 내용만. "오트밀 · 엄마" / "분유 120ml · 아빠" (S75)
+function feedWhat(feed: FeedStatus) {
+  const by = feed.by ? ` · ${feed.by}` : "";
+  const name = MILK_KINDS.includes(feed.kind) ? FEED_LABEL[feed.kind] : (feed.menu ?? FEED_LABEL[feed.kind]);
+  return `${name}${feed.kind === "formula" && feed.ml ? ` ${feed.ml}ml` : ""}${by}`;
+}
+
 // href가 있으면 칸을 눌러 그 종류의 기록하기 시트를 연다 (S41a: 먹이기. 기저귀·잠·약은 그 종류를 만드는 슬라이스에서)
 function StatusCell({
   icon: Icon,
   label,
   big,
   small,
+  past = null,
   href,
   failed,
 }: {
@@ -293,6 +316,8 @@ function StatusCell({
   label: string;
   big: string | null;
   small: string | null;
+  /** 마지막 기록이 지난 날 것이면: 큰 글씨 대신 "오늘 아직 없어요" 아래에 작게 (S75) */
+  past?: PastLine | null;
   href?: string;
   /** 읽지 못한 칸은 "아직 없어요"가 아니다 (S71) */
   failed: boolean;
@@ -303,7 +328,16 @@ function StatusCell({
         <Icon aria-hidden size={16} />
         {label}
       </span>
-      {big ? (
+      {past ? (
+        <>
+          <span className="text-base leading-tight font-semibold break-keep text-faint">오늘 아직 없어요</span>
+          <span className="text-xs break-keep text-muted">
+            <span className="inline-block">마지막: {past.when}</span>{" "}
+            <span className="inline-block">({past.ago})</span>
+            {small && <span className="line-clamp-1">{small}</span>}
+          </span>
+        </>
+      ) : big ? (
         <>
           <span className="text-lg leading-tight font-bold">{big}</span>
           {small && (

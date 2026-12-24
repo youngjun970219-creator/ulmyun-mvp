@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { koreaDayOf } from "@/lib/korea-date";
 
 // 다른 앱에 갔다가 돌아오면 새로 불러온다 (S71): 상대가 그사이 남긴 기록이 바로 보이게.
 // 화면만 다시 그리므로 적던 칸 · 스크롤은 그대로다.
@@ -9,6 +10,11 @@ import { useRouter } from "next/navigation";
 // 그래서 작은 파일로 연결을 먼저 확인하고, 안 되면 보던 화면을 두고 한 줄로 알린다
 const PROBE = "/icon-192.png";
 const RETRY_MS = 1500;
+
+// 화면을 켜 둔 채 자정이 지나면 "오늘"이 어제에 멈춘다. 1분마다 날짜만 보고, 바뀌었으면 새로 불러온다 (S75).
+// 기기 시계가 서버보다 조금 빨라도 어제를 다시 받지 않게 1분 늦춰 본다
+const DAY_CHECK_MS = 60_000;
+const dayNow = () => koreaDayOf(Date.now() - DAY_CHECK_MS);
 
 async function reachable() {
   try {
@@ -27,6 +33,7 @@ export function RefreshOnReturn() {
   const router = useRouter();
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
+  const loadedDay = useRef<string | null>(null);
 
   const reload = useCallback(async () => {
     if (busy.current) return;
@@ -39,10 +46,17 @@ export function RefreshOnReturn() {
     }
     busy.current = false;
     setFailed(!ok);
-    if (ok) router.refresh();
+    if (ok) {
+      loadedDay.current = dayNow();
+      router.refresh();
+    }
   }, [router]);
 
   useEffect(() => {
+    loadedDay.current ??= dayNow();
+    const dayTimer = setInterval(() => {
+      if (document.visibilityState === "visible" && loadedDay.current !== dayNow()) void reload();
+    }, DAY_CHECK_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") void reload();
     };
@@ -54,6 +68,7 @@ export function RefreshOnReturn() {
     window.addEventListener("pageshow", onShow);
     window.addEventListener("online", onOnline);
     return () => {
+      clearInterval(dayTimer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onShow);
       window.removeEventListener("online", onOnline);
