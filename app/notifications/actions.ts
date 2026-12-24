@@ -11,8 +11,12 @@ type SubscriptionJson = {
 };
 
 // 이 기기의 알림 구독을 저장한다 (S6)
-// isNew: 이 기기에서 방금 알림을 켰을 때만 push_enabled를 남긴다(화면을 열 때마다 다시 저장하므로)
-export async function savePushSubscription(sub: SubscriptionJson, userAgent: string, isNew: boolean) {
+// turnedOnFrom: 방금 알림을 켠 화면(설정 · 홈 카드 S72). 그때만 push_enabled를 남긴다. 화면을 열어 다시 맞추는 것은 null
+export async function savePushSubscription(
+  sub: SubscriptionJson,
+  userAgent: string,
+  turnedOnFrom: "settings" | "home" | null,
+) {
   const { user, member } = await getCurrentMember();
   if (!user || !member) return { ok: false };
 
@@ -30,7 +34,9 @@ export async function savePushSubscription(sub: SubscriptionJson, userAgent: str
   });
   if (error) return { ok: false };
 
-  if (isNew) await supabase.rpc("log_event", { event_name: "push_enabled", event_props: {} });
+  if (turnedOnFrom === "settings" || turnedOnFrom === "home") {
+    await supabase.rpc("log_event", { event_name: "push_enabled", event_props: { from: turnedOnFrom } });
+  }
   return { ok: true };
 }
 

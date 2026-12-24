@@ -3,43 +3,10 @@
 import { useEffect, useState, useTransition } from "react";
 import { BellOff, BellRing, Share, SquarePlus } from "lucide-react";
 import { Card, ErrorText, Notice, buttonClass } from "@/components/ui";
+import { closePushCard, readPushStatus, registerWorker, turnOnPush, type PushStatus } from "@/lib/push-client";
 import { removePushSubscription, savePushSubscription, sendTestPush } from "./actions";
 
-type Status = "checking" | "unsupported" | "ios-install" | "blocked" | "off" | "on";
-
-function urlBase64ToUint8Array(base64: string) {
-  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
-  const raw = window.atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
-
-function isIOS() {
-  return (
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    // 아이패드는 데스크톱처럼 보이기도 한다
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
-}
-
-function isStandalone() {
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  );
-}
-
-// 기기에 남은 구독이 지금 알림 키로 만든 것인지 (키를 바꾸면 예전 구독은 알림을 못 받는다)
-function madeWithKey(sub: PushSubscription, publicKey: string) {
-  const key = sub.options.applicationServerKey;
-  if (!key) return false;
-  const a = new Uint8Array(key);
-  const b = urlBase64ToUint8Array(publicKey);
-  return a.length === b.length && a.every((v, i) => v === b[i]);
-}
-
-async function registerWorker() {
-  return navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
-}
+type Status = "checking" | PushStatus;
 
 // 알림 켜기 화면의 상태별 내용 (S6, slices.md)
 export function PushSettings({ publicKey }: { publicKey: string }) {
@@ -50,29 +17,9 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const supported =
-        "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-      let next: Status;
-      if (!supported) {
-        // 아이폰은 홈 화면에 추가한 앱으로 열어야 알림 기능이 생긴다
-        next = isIOS() && !isStandalone() ? "ios-install" : "unsupported";
-      } else if (Notification.permission === "denied") {
-        next = "blocked";
-      } else {
-        const registration = await registerWorker();
-        let sub = await registration.pushManager.getSubscription();
-        if (sub && !madeWithKey(sub, publicKey)) {
-          await sub.unsubscribe();
-          sub = null;
-        }
-        if (sub && Notification.permission === "granted") {
-          // 서버에 있는 구독과 맞춰 둔다(다른 계정으로 로그인했던 기기 등)
-          await savePushSubscription(sub.toJSON(), navigator.userAgent, false);
-          next = "on";
-        } else {
-          next = "off";
-        }
-      }
+      const { status: next, sub } = await readPushStatus(publicKey);
+      // 서버에 있는 구독과 맞춰 둔다(다른 계정으로 로그인했던 기기 등)
+      if (sub) await savePushSubscription(sub.toJSON(), navigator.userAgent, null);
       if (!cancelled) setStatus(next);
     })().catch(() => {
       if (!cancelled) setStatus("unsupported");
@@ -85,39 +32,9 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
   function turnOn() {
     setMessage(null);
     startTransition(async () => {
-      try {
-        const permission = await Notification.requestPermission();
-        if (permission === "denied") {
-          setStatus("blocked");
-          return;
-        }
-        if (permission !== "granted") {
-          // 허용 창을 닫았거나, 브라우저가 창 대신 주소창에 작은 아이콘만 보여 준 경우
-          setMessage({
-            kind: "error",
-            text: "허용 창이 닫혔거나 뜨지 않았어요. 주소창 왼쪽(또는 오른쪽)의 종 모양·사이트 정보 아이콘을 눌러 알림을 '허용'으로 바꾼 뒤 [알림 켜기]를 다시 눌러 주세요.",
-          });
-          return;
-        }
-        const registration = await registerWorker();
-        await navigator.serviceWorker.ready;
-        const old = await registration.pushManager.getSubscription();
-        if (old && !madeWithKey(old, publicKey)) await old.unsubscribe();
-        const sub =
-          (old && madeWithKey(old, publicKey) ? old : null) ??
-          (await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(publicKey),
-          }));
-        const result = await savePushSubscription(sub.toJSON(), navigator.userAgent, true);
-        if (!result.ok) {
-          setMessage({ kind: "error", text: "알림을 켜지 못했어요. 잠시 후 다시 눌러 주세요." });
-          return;
-        }
-        setStatus("on");
-      } catch {
-        setMessage({ kind: "error", text: "알림을 켜지 못했어요. 잠시 후 다시 눌러 주세요." });
-      }
+      const result = await turnOnPush(publicKey, "settings");
+      setStatus(result.status);
+      if (result.status === "off") setMessage({ kind: "error", text: result.message });
     });
   }
 
@@ -136,6 +53,7 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
           }
           await sub.unsubscribe();
         }
+        closePushCard();
         setStatus("off");
         setMessage({ kind: "ok", text: "이 기기 알림을 껐어요. 다른 기기는 그대로예요." });
       } catch {

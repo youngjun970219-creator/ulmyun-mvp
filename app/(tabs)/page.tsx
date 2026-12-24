@@ -21,6 +21,7 @@ import { HomeOpened } from "./home-opened";
 import { childPhotoUrl } from "@/lib/child-photo";
 import { madeOnText } from "@/lib/prepared-foods";
 import { FedButton } from "./fed-button";
+import { PushCard } from "./push-card";
 import { TodayPattern } from "./today-pattern";
 import { mustRead } from "@/lib/must-read";
 import { LoadFailed, ReloadButton } from "@/components/load-failed";
@@ -150,7 +151,7 @@ async function HomeContent() {
   // 오늘 패턴 (S31a): 어제 0시 이후 시작한 기록(자정을 넘어 오늘까지 이어진 것 포함) + 남긴 사람 이름
   const dayStartIso = koreaDayStartIso(today);
   const yesterdayStartIso = new Date(new Date(dayStartIso).getTime() - 86400000).toISOString();
-  const [signals, patternRead, { data: memberRows }] = await Promise.all([
+  const [signals, patternRead, { data: memberRows }, { data: myDevices }] = await Promise.all([
     // 진료 신호를 읽지 못하면(null) 맨 위 안내 줄로 알린다: 신호가 없는 것과 다르다 (S71)
     getHomeSignals(member.household_id, children, serverNow).catch((e) => {
       console.error("[home] 진료 신호 읽기 실패", e);
@@ -171,6 +172,8 @@ async function HomeContent() {
       .select("user_id, display_name")
       .eq("household_id", member.household_id)
       .returns<{ user_id: string; display_name: string }[]>(),
+    // 알림 받는 내 기기 (S72). 행 단위 보안 때문에 내 것만 읽힌다
+    supabase.from("push_subscriptions").select("endpoint").returns<{ endpoint: string }[]>(),
   ]);
   const patternRows = patternRead.data;
   const patternFailed = Boolean(patternRead.error);
@@ -184,6 +187,15 @@ async function HomeContent() {
       nameOf,
       member.health_consent,
     );
+
+  // 알림 켜기 안내 (S72): 집에 다른 사람이 있을 때만. 내 기기를 읽지 못했으면 잘못 권하지 않게 숨긴다
+  const pushCard =
+    myDevices && (memberRows?.length ?? 0) > 1 ? (
+      <PushCard
+        publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""}
+        savedEndpoints={myDevices.map((d) => d.endpoint)}
+      />
+    ) : null;
 
   return (
     <>
@@ -211,6 +223,7 @@ async function HomeContent() {
               foods={foodRows}
               healthConsent={member.health_consent}
               signals={signals?.[c.id] ?? []}
+              pushCard={pushCard}
               pattern={
                 patternFailed ? (
                   <LoadFailed />
@@ -272,10 +285,12 @@ function ChildPanel({
   foods,
   healthConsent,
   signals,
+  pushCard,
   pattern,
 }: {
   healthConsent: boolean;
   signals: CareSignal[];
+  pushCard: React.ReactNode;
   pattern: React.ReactNode;
   child: HomeChild;
   today: string;
@@ -299,6 +314,7 @@ function ChildPanel({
       </div>
     )}
     <CareSignalCard signals={signals} />
+    {pushCard}
     <ChildCard
       childId={child.id}
       nickname={child.nickname}
